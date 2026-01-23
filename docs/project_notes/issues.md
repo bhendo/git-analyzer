@@ -63,6 +63,18 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Phase 4: Extracted `scanner.rs` (187 lines) - Scanner struct for orchestration
   - main.rs reduced to 117 lines (CLI + orchestration only)
 
+### 2026-01-23 - SIG-001: Author/Committer Mismatch Signal
+
+- **Status**: Completed
+- **Description**: Detect commits where author and committer identities differ unexpectedly
+- **URL**: N/A
+- **Notes**:
+  - Added `allowlist.rs` with CIAllowlist for filtering known bots
+  - Extended CommitContext with aliases, all_baselines, ci_allowlist
+  - Implemented AuthorCommitterMismatchDetector with tiered weights (1.0 base, +1.0 new author, +0.5 unknown committer)
+  - Added `--ci-allowlist` CLI flag for custom bot emails
+  - 7 new tests covering detection, filtering, and weight tiers
+
 ## Tips
 
 - Keep descriptions brief (1-2 lines max)
@@ -74,19 +86,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - Include both Jira and GitHub tickets as appropriate
 
 ## Planned Work
-
-### SIG-001: Author/Committer Mismatch Signal
-
-- **Status**: Planned
-- **Priority**: High
-- **Description**: Detect commits where author and committer identities differ unexpectedly
-- **Rationale**: Identity spoofing is a key indicator of malicious activity. Attackers may forge author identity while committing under their own account, or vice versa.
-- **Implementation Details**:
-  - Compare author email to committer email (after alias normalization)
-  - Flag when they differ AND committer is not a known CI/bot account
-  - Weight higher if author has no other commits in the repo (impersonation of external contributor)
-  - Consider maintaining a configurable allowlist for legitimate rebasing/cherry-pick actors
-- **Signals to emit**: `author_committer_mismatch` with author/committer emails and context
 
 ### SIG-002: First-Time Contributor with Large Changes
 
