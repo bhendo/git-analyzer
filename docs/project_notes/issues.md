@@ -51,6 +51,18 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/5>
 - **Notes**: Alias file parsing and normalization wired into scan/output
 
+### 2026-01-23 - REFACTOR-001: Modular Architecture with Signal Trait
+
+- **Status**: Completed
+- **Description**: Refactored monolithic main.rs (~333 lines) into focused modules
+- **URL**: N/A (internal refactoring)
+- **Notes**:
+  - Phase 1: Extracted `report.rs` (61 lines) - all serializable structs
+  - Phase 2: Extracted `signals.rs` (198 lines) - SignalDetector trait, SizeOutlierDetector, OffHoursDetector
+  - Phase 3: Extracted `snapshot.rs` (82 lines) - CommitSnapshot for PERF-001 prep
+  - Phase 4: Extracted `scanner.rs` (187 lines) - Scanner struct for orchestration
+  - main.rs reduced to 117 lines (CLI + orchestration only)
+
 ## Tips
 
 - Keep descriptions brief (1-2 lines max)
@@ -170,7 +182,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### REFACTOR-001: Modular Architecture with Signal Trait
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-23)
 - **Priority**: High (prerequisite for SIG-* and PERF-001)
 - **Description**: Refactor monolithic main.rs into focused modules to enable clean signal and feature additions
 - **Rationale**: Current structure makes adding new signals and single-pass scanning difficult. This refactoring unblocks all planned work.
