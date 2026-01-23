@@ -4,12 +4,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod git_log;
 mod baseline;
 mod aliases;
+mod allowlist;
 mod report;
 mod signals;
 mod snapshot;
 mod scanner;
 
 use aliases::AliasMap;
+use allowlist::CIAllowlist;
 use report::{Report, ScanConfig, ScanStats};
 use scanner::Scanner;
 
@@ -46,6 +48,9 @@ struct ScanArgs {
     /// Path to a newline-delimited alias file mapping identities.
     #[arg(long)]
     aliases: Option<String>,
+    /// Path to a newline-delimited file of CI/bot emails to allowlist.
+    #[arg(long)]
+    ci_allowlist: Option<String>,
     /// Optional output path for the JSON report (stdout if omitted).
     #[arg(long)]
     output: Option<String>,
@@ -65,7 +70,11 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         .as_secs();
 
     let aliases = AliasMap::from_path(args.aliases.as_deref())?;
-    let mut scanner = Scanner::new(aliases);
+    let mut ci_allowlist = CIAllowlist::with_defaults();
+    if let Some(path) = args.ci_allowlist.as_deref() {
+        ci_allowlist.extend_from_path(path)?;
+    }
+    let mut scanner = Scanner::new(aliases, ci_allowlist);
 
     // Build baselines (first pass)
     let scanned_commits = scanner.build_baselines(

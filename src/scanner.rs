@@ -4,6 +4,7 @@ use std::io::BufReader;
 use anyhow::{Context, bail};
 
 use crate::aliases::AliasMap;
+use crate::allowlist::CIAllowlist;
 use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary};
@@ -22,15 +23,17 @@ fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
 pub struct Scanner {
     pub baselines: BaselineStats,
     pub aliases: AliasMap,
+    pub ci_allowlist: CIAllowlist,
     detectors: Vec<Box<dyn SignalDetector>>,
 }
 
 impl Scanner {
-    /// Create a new Scanner with the given alias map and default detectors.
-    pub fn new(aliases: AliasMap) -> Self {
+    /// Create a new Scanner with the given alias map, CI allowlist, and default detectors.
+    pub fn new(aliases: AliasMap, ci_allowlist: CIAllowlist) -> Self {
         Self {
             baselines: BaselineStats::default(),
             aliases,
+            ci_allowlist,
             detectors: default_detectors(),
         }
     }
@@ -98,6 +101,9 @@ impl Scanner {
         let ctx = CommitContext {
             commit,
             actor_key: actor.as_ref(),
+            aliases: &self.aliases,
+            all_baselines: &self.baselines,
+            ci_allowlist: &self.ci_allowlist,
         };
 
         let mut signals = Vec::new();
