@@ -167,3 +167,32 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Add `--buffer-size` CLI flag to tune memory vs. baseline accuracy trade-off
 - **Memory Impact**: ~200 bytes per buffered commit × 50 commits × number of actors. For 10K actors = ~100MB buffer overhead.
 - **Related**: ADR-003
+
+### REFACTOR-001: Modular Architecture with Signal Trait
+
+- **Status**: Planned
+- **Priority**: High (prerequisite for SIG-* and PERF-001)
+- **Description**: Refactor monolithic main.rs into focused modules to enable clean signal and feature additions
+- **Rationale**: Current structure makes adding new signals and single-pass scanning difficult. This refactoring unblocks all planned work.
+- **Implementation Details**:
+  - **Phase 1: Extract report.rs**
+    - Move all `#[derive(Serialize)]` structs: `Report`, `ScanConfig`, `ScanStats`, `SuspiciousCommit`, `Identity`, `Signal`, `CommitSummary`
+    - Add `ActorReport` struct for SIG-006
+    - Keep main.rs focused on CLI and orchestration
+  - **Phase 2: Extract signals.rs**
+    - Define `SignalDetector` trait with `name()` and `detect()` methods
+    - Define `CommitContext` struct (commit data + actor baseline reference)
+    - Migrate `size_outlier` signal to `SizeOutlierDetector`
+    - Migrate `off_hours` signal to `OffHoursDetector`
+    - Update `score_commit` to iterate registered detectors
+  - **Phase 3: Extract snapshot.rs**
+    - Define `CommitSnapshot` with minimal fields: sha, actor_key, timestamp, additions, deletions, files_count, message_len
+    - Add `paths: Vec<String>` for sensitive path detection (SIG-003)
+    - Implement `From<&GitCommit>` for easy conversion
+  - **Phase 4: Extract scanner.rs**
+    - Move `scan_git_log` function
+    - Add `Scanner` struct to manage baselines, buffering, and scoring
+    - Prepare for single-pass implementation (PERF-001)
+- **Testing**: Each phase should maintain passing tests; add unit tests for new modules
+- **Related**: ADR-004
+- **Blocks**: SIG-001, SIG-002, SIG-003, SIG-004, SIG-006, PERF-001

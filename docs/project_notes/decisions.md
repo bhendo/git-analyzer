@@ -117,3 +117,47 @@ Each decision should include:
 - ✅ Compatible with existing streaming architecture
 - ❌ Actors with fewer than N total commits have all commits buffered (acceptable)
 - ❌ Slight code complexity increase for buffer management
+
+### ADR-004: Modular Architecture with Signal Trait (2026-01-23)
+
+**Context:**
+
+- Current `main.rs` is monolithic (~330 lines) with CLI, report structs, scanning, and scoring
+- Signal detection logic is hardcoded in `score_commit()` function
+- Planned work includes 4+ new signal types (SIG-001 through SIG-004)
+- Single-pass scanning (ADR-003) requires commit buffering abstraction
+- Actor aggregation (ADR-002) needs dedicated data structures
+- Adding features to current structure would create unmaintainable code
+
+**Decision:**
+
+- Refactor into focused modules:
+  - `signals.rs`: Define `SignalDetector` trait and signal implementations
+  - `report.rs`: All serializable report structs (commit, actor, summary)
+  - `scanner.rs`: Scan orchestration, buffering, baseline/scoring coordination
+  - `snapshot.rs`: Lightweight `CommitSnapshot` for buffering (subset of GitCommit fields)
+- Signal detection via trait:
+  ```rust
+  pub trait SignalDetector {
+      fn name(&self) -> &'static str;
+      fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Option<Signal>;
+  }
+  ```
+- Scanner iterates registered detectors, making signal addition/removal declarative
+- `CommitSnapshot` holds only scoring-relevant fields: sha, actor, timestamp, additions, deletions, files_count, message_len, paths (for sensitive path detection)
+
+**Alternatives Considered:**
+
+- Keep monolithic structure, add signals inline -> Rejected: unmaintainable, violates single-responsibility
+- Use enums instead of trait for signals -> Rejected: less extensible, harder to test individual signals
+- Full ECS-style architecture -> Rejected: over-engineered for current scope
+
+**Consequences:**
+
+- ✅ Adding new signals becomes declarative (implement trait, register detector)
+- ✅ Each module is testable in isolation
+- ✅ Clear ownership: scanner owns orchestration, signals own detection logic
+- ✅ `CommitSnapshot` enables memory-efficient buffering for PERF-001
+- ✅ `report.rs` provides natural home for actor aggregation structs
+- ❌ Initial refactoring effort before new features
+- ❌ Slight indirection cost (trait dispatch), negligible for this workload
