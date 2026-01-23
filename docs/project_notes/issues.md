@@ -46,10 +46,10 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### 2026-01-23 - MVP-005: JSON output pipeline
 
-- **Status**: In Progress
-- **Description**: Emit JSON report with metadata, suspicious commits, and scoring details
+- **Status**: Completed
+- **Description**: Emit JSON report with metadata, suspicious commits, scoring details, and alias-normalized identities
 - **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/5>
-- **Notes**: Validate with sample repo snapshot
+- **Notes**: Alias file parsing and normalization wired into scan/output
 
 ## Tips
 

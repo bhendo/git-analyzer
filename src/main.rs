@@ -1,14 +1,17 @@
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use std::borrow::Cow;
 use std::io::BufReader;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod git_log;
 mod baseline;
+mod aliases;
 
 use git_log::{GitCommit, GitLogStream, spawn_git_log};
 use baseline::{BaselineStats, parse_hour};
+use aliases::AliasMap;
 
 #[derive(Parser)]
 #[command(name = "git-analyzer")]
@@ -114,6 +117,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     let since = args.since.clone();
     let until = args.until.clone();
     let output_path = args.output.clone();
+    let aliases = AliasMap::from_path(args.aliases.as_deref())?;
     let scan = ScanConfig {
         since,
         until,
@@ -130,9 +134,9 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
 
     scan_git_log(&args, |commit| {
         stats.scanned_commits += 1;
-        let actor_key = actor_key(commit);
+        let actor_key = actor_key(commit, &aliases);
         baselines.update(
-            actor_key,
+            actor_key.as_ref(),
             commit.additions,
             commit.deletions,
             commit.files.len() as u64,
@@ -144,7 +148,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     let mut suspicious = Vec::new();
     let mut suspicious_total = 0u64;
     scan_git_log(&args, |commit| {
-        let (score, signals) = score_commit(&baselines, commit);
+        let (score, signals) = score_commit(&baselines, &aliases, commit);
         if score >= scan.threshold {
             suspicious_total += 1;
             let summary = CommitSummary {
@@ -154,15 +158,17 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
                 parents: commit.parents.clone(),
                 message: commit.message.clone(),
             };
+            let author_email = aliases.canonical_email(&commit.author.email);
+            let committer_email = aliases.canonical_email(&commit.committer.email);
             let entry = SuspiciousCommit {
                 sha: commit.sha.clone(),
                 author: Identity {
                     name: commit.author.name.clone(),
-                    email: commit.author.email.clone(),
+                    email: author_email.to_string(),
                 },
                 committer: Identity {
                     name: commit.committer.name.clone(),
-                    email: commit.committer.email.clone(),
+                    email: committer_email.to_string(),
                 },
                 ts: commit.author_time.clone(),
                 score,
@@ -207,11 +213,11 @@ const MIN_SIZE_ZSCORE: f64 = 2.0;
 const OFF_HOURS_RATIO: f64 = 0.05;
 const MIN_COMMITS_FOR_HOUR_SIGNAL: u64 = 20;
 
-fn actor_key(commit: &GitCommit) -> &str {
+fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
     if commit.author.email.is_empty() {
-        commit.author.name.as_str()
+        Cow::Borrowed(commit.author.name.as_str())
     } else {
-        commit.author.email.as_str()
+        Cow::Borrowed(aliases.canonical_email(&commit.author.email))
     }
 }
 
@@ -239,10 +245,14 @@ where
     Ok(())
 }
 
-fn score_commit(baselines: &BaselineStats, commit: &GitCommit) -> (f64, Vec<Signal>) {
+fn score_commit(
+    baselines: &BaselineStats,
+    aliases: &AliasMap,
+    commit: &GitCommit,
+) -> (f64, Vec<Signal>) {
     let mut signals = Vec::new();
-    let actor = actor_key(commit);
-    let baseline = match baselines.actor(actor) {
+    let actor = actor_key(commit, aliases);
+    let baseline = match baselines.actor(actor.as_ref()) {
         Some(value) => value,
         None => return (0.0, signals),
     };

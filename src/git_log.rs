@@ -16,6 +16,7 @@ pub struct GitPerson {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct GitFileStat {
     pub additions: Option<u64>,
     pub deletions: Option<u64>,
@@ -23,6 +24,7 @@ pub struct GitFileStat {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct GitCommit {
     pub sha: String,
     pub author: GitPerson,

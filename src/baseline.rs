@@ -16,6 +16,7 @@ impl Welford {
         self.m2 += delta * delta2;
     }
 
+    #[allow(dead_code)]
     pub fn count(&self) -> u64 {
         self.count
     }
@@ -86,6 +87,7 @@ impl BaselineStats {
         self.actors.get(actor)
     }
 
+    #[allow(dead_code)]
     pub fn actor_count(&self) -> usize {
         self.actors.len()
     }
