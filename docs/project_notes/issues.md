@@ -5,6 +5,7 @@ This file demonstrates the format for logging work completed on tickets. Keep it
 ## Format
 
 Each entry should include:
+
 - Date (YYYY-MM-DD)
 - Ticket ID
 - Brief description (1-2 lines)
@@ -16,86 +17,39 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 ## Entries
 
 ### 2026-01-23 - MVP-001: Define CLI interface and JSON report schema
+
 - **Status**: Completed
 - **Description**: Defined CLI flags, report schema, and example JSON output for the MVP
-- **URL**: https://github.com/bhendo/git-analyzer-codex/issues/1
+- **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/1>
 - **Notes**: Documented scan command and streaming assumptions
 
 ### 2026-01-23 - MVP-002: Implement git log streaming parser
+
 - **Status**: Completed
 - **Description**: Parse metadata, numstat, and paths from a single streaming git log command
-- **URL**: https://github.com/bhendo/git-analyzer-codex/issues/2
+- **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/2>
 - **Notes**: Added streaming parser with binary markers, wired scan to count commits
 
 ### 2026-01-23 - MVP-003: Baseline statistics (online)
+
 - **Status**: Completed
 - **Description**: Added Welford stats for size metrics and per-actor time-of-day histograms
-- **URL**: https://github.com/bhendo/git-analyzer-codex/issues/3
+- **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/3>
 - **Notes**: Baselines computed per author during scan; memory bounded by actor count
 
 ### 2026-01-23 - MVP-004: Anomaly scoring and top-N ranking
+
 - **Status**: Completed
 - **Description**: Score commits against baselines, capture explainable signals, and keep top suspicious results
-- **URL**: https://github.com/bhendo/git-analyzer-codex/issues/4
+- **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/4>
 - **Notes**: Store explainable signal reasons for each commit
 
 ### 2026-01-23 - MVP-005: JSON output pipeline
+
 - **Status**: In Progress
 - **Description**: Emit JSON report with metadata, suspicious commits, and scoring details
-- **URL**: https://github.com/bhendo/git-analyzer-codex/issues/5
+- **URL**: <https://github.com/bhendo/git-analyzer-codex/issues/5>
 - **Notes**: Validate with sample repo snapshot
-
-## Example Entries
-
-### 2025-01-15 - PROJ-123: Implement Contact API
-- **Status**: Completed
-- **Description**: Created FastAPI endpoints for contact CRUD operations with validation
-- **URL**: https://jira.company.com/browse/PROJ-123
-- **Notes**: Added unit tests, coverage at 85%
-
-### 2025-01-16 - PROJ-124: Fix Docker Build Issues
-- **Status**: Completed
-- **Description**: Fixed architecture mismatch for Cloud Run deployment
-- **URL**: https://jira.company.com/browse/PROJ-124
-- **Notes**: See bugs.md for details on the fix
-
-### 2025-01-18 - PROJ-125: Database Migration to AlloyDB
-- **Status**: Completed
-- **Description**: Migrated from Cloud SQL to AlloyDB with Pulumi infrastructure code
-- **URL**: https://jira.company.com/browse/PROJ-125
-- **Notes**: Multi-phase migration completed over 3 days
-
-### 2025-01-20 - GH-45: Add OAuth2 Authentication
-- **Status**: In Progress
-- **Description**: Implementing OAuth2 flow with Google provider
-- **URL**: https://github.com/company/repo/issues/45
-- **Notes**: Backend complete, frontend integration pending
-
-### 2025-01-22 - PROJ-130: Performance Optimization
-- **Status**: Blocked
-- **Description**: Optimize slow queries in contact search endpoint
-- **URL**: https://jira.company.com/browse/PROJ-130
-- **Notes**: Waiting for DBA review of proposed indexes
-
-## Alternative Format (Grouped by Week)
-
-### Week of 2025-01-15
-
-**Completed:**
-- PROJ-123: Contact API implementation → https://jira.company.com/browse/PROJ-123
-- PROJ-124: Docker build fix → https://jira.company.com/browse/PROJ-124
-
-**In Progress:**
-- PROJ-125: AlloyDB migration (phase 2 of 3)
-
-### Week of 2025-01-22
-
-**Completed:**
-- PROJ-125: AlloyDB migration completed → https://jira.company.com/browse/PROJ-125
-- GH-45: OAuth2 backend done → https://github.com/company/repo/issues/45
-
-**Blocked:**
-- PROJ-130: Query optimization (waiting on DBA) → https://jira.company.com/browse/PROJ-130
 
 ## Tips
 
