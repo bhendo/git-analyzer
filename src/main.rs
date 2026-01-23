@@ -1,6 +1,14 @@
+use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use std::io::BufReader;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+mod git_log;
+mod baseline;
+
+use git_log::{GitLogStream, spawn_git_log};
+use baseline::BaselineStats;
 
 #[derive(Parser)]
 #[command(name = "git-analyzer")]
@@ -103,18 +111,50 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
+    let since = args.since.clone();
+    let until = args.until.clone();
     let scan = ScanConfig {
-        since: args.since,
-        until: args.until,
+        since,
+        until,
         top: args.top,
         threshold: args.threshold,
         aliases: args.aliases,
         output: args.output.clone(),
     };
-    let stats = ScanStats {
+    let mut stats = ScanStats {
         scanned_commits: 0,
         suspicious_count: 0,
     };
+    let mut baselines = BaselineStats::default();
+
+    let mut child = spawn_git_log(
+        &args.repo,
+        scan.since.as_deref(),
+        scan.until.as_deref(),
+    )?;
+    let stdout = child.stdout.take().context("git log missing stdout")?;
+    let mut stream = GitLogStream::new(BufReader::new(stdout));
+    while let Some(commit) = stream.next() {
+        let commit = commit?;
+        stats.scanned_commits += 1;
+        let actor_key = if commit.author.email.is_empty() {
+            commit.author.name.as_str()
+        } else {
+            commit.author.email.as_str()
+        };
+        baselines.update(
+            actor_key,
+            commit.additions,
+            commit.deletions,
+            commit.files.len() as u64,
+            &commit.author_time,
+        );
+    }
+
+    let status = child.wait().context("failed to wait on git log")?;
+    if !status.success() {
+        bail!("git log exited with status: {status}");
+    }
     let report = Report {
         schema_version: "mvp-001".to_string(),
         version: "0.1.0".to_string(),

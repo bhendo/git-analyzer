@@ -22,16 +22,16 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Notes**: Documented scan command and streaming assumptions
 
 ### 2026-01-23 - MVP-002: Implement git log streaming parser
-- **Status**: In Progress
+- **Status**: Completed
 - **Description**: Parse metadata, numstat, and paths from a single streaming git log command
 - **URL**: https://github.com/bhendo/git-analyzer-codex/issues/2
-- **Notes**: Must handle binary file markers and merge commits
+- **Notes**: Added streaming parser with binary markers, wired scan to count commits
 
 ### 2026-01-23 - MVP-003: Baseline statistics (online)
-- **Status**: In Progress
-- **Description**: Welford stats for size metrics and time-of-day histograms per actor
+- **Status**: Completed
+- **Description**: Added Welford stats for size metrics and per-actor time-of-day histograms
 - **URL**: https://github.com/bhendo/git-analyzer-codex/issues/3
-- **Notes**: Ensure memory bounded by actor count
+- **Notes**: Baselines computed per author during scan; memory bounded by actor count
 
 ### 2026-01-23 - MVP-004: Anomaly scoring and top-N ranking
 - **Status**: In Progress
