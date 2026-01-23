@@ -50,3 +50,70 @@ Each decision should include:
 - ✅ JSON output integrates with other tools easily
 - ❌ Two-pass scan increases runtime for large histories
 - ❌ Text output requires additional implementation later
+
+### ADR-002: Cross-Branch Scanning and Actor-Level Aggregation (2026-01-23)
+
+**Context:**
+
+- Primary use case is security analysts investigating potential compromised developers over long time periods (years)
+- Need to answer "who are the most suspicious actors?" not just "which commits are anomalous?"
+- Malicious code could be introduced on any branch, not just main/master
+- Current implementation only scans the current branch and outputs commit-level rankings
+
+**Decision:**
+
+- Add `--all-branches` flag to scan all refs (uses `git log --all`)
+- Add actor-level aggregation to the JSON report with per-actor suspicion scores
+- Actor scores aggregate signals across all their commits (total score, signal counts, top commits)
+- Maintain commit-level output for drill-down investigation
+
+**Alternatives Considered:**
+
+- Branch-specific scanning with explicit branch list -> Rejected: too manual for large repos with many branches
+- Actor-only output (no commits) -> Rejected: analysts need commit-level detail to investigate
+- Separate `actors` subcommand -> Rejected: adds complexity; better to include both views in one scan
+
+**Consequences:**
+
+- ✅ Directly answers "who should I investigate?" with ranked actors
+- ✅ Covers all branches where malicious code could be introduced
+- ✅ Maintains commit-level detail for deep investigation
+- ❌ `--all` increases scan time and memory for repos with many branches
+- ❌ Actor aggregation adds complexity to the report schema (schema version bump needed)
+
+### ADR-003: Single-Pass Streaming with Delayed Scoring (2026-01-23)
+
+**Context:**
+
+- Target repositories may have millions of commits
+- Current two-pass approach (baseline pass + scoring pass) doubles scan time
+- ADR-001 rejected single-pass with approximate baselines due to accuracy concerns
+- Need a solution that maintains accuracy while eliminating the second pass
+
+**Decision:**
+
+- Implement single-pass streaming with per-actor commit buffering and delayed scoring
+- During the stream:
+  - Build baselines incrementally using Welford's algorithm (already implemented)
+  - Buffer the first N commits per actor (configurable, default 50) in memory
+  - Once an actor exceeds N commits, score new commits immediately against their baseline
+- After the stream completes:
+  - Re-score all buffered commits against final baselines
+  - Merge buffered results into the main suspicious list
+- The buffer size N is chosen so baselines are statistically meaningful before scoring begins
+
+**Alternatives Considered:**
+
+- Keep two-pass approach -> Rejected: unacceptable for million-commit repos
+- Approximate baselines (reservoir sampling) -> Rejected: accuracy concerns for anomaly detection
+- Incremental scanning with persistence -> Deferred: valuable for repeat scans but adds operational complexity; can be added later as complementary optimization
+- Parallel git log processes -> Rejected: git log is largely single-threaded; complexity not justified
+
+**Consequences:**
+
+- ✅ Eliminates second full pass through git history
+- ✅ Maintains scoring accuracy (buffered commits scored against final baselines)
+- ✅ Bounded memory increase (N commits × number of actors)
+- ✅ Compatible with existing streaming architecture
+- ❌ Actors with fewer than N total commits have all commits buffered (acceptable)
+- ❌ Slight code complexity increase for buffer management

@@ -60,3 +60,110 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - Don't duplicate ticket details - link to source of truth
 - Clean out very old entries periodically (3+ months)
 - Include both Jira and GitHub tickets as appropriate
+
+## Planned Work
+
+### SIG-001: Author/Committer Mismatch Signal
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Detect commits where author and committer identities differ unexpectedly
+- **Rationale**: Identity spoofing is a key indicator of malicious activity. Attackers may forge author identity while committing under their own account, or vice versa.
+- **Implementation Details**:
+  - Compare author email to committer email (after alias normalization)
+  - Flag when they differ AND committer is not a known CI/bot account
+  - Weight higher if author has no other commits in the repo (impersonation of external contributor)
+  - Consider maintaining a configurable allowlist for legitimate rebasing/cherry-pick actors
+- **Signals to emit**: `author_committer_mismatch` with author/committer emails and context
+
+### SIG-002: First-Time Contributor with Large Changes
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Flag actors whose first commit(s) are unusually large or touch sensitive areas
+- **Rationale**: Compromised credentials or malicious insiders often make significant changes early. Legitimate new contributors typically start small.
+- **Implementation Details**:
+  - Track first N commits (configurable, default 3) per actor
+  - Score based on size percentile relative to repo-wide first-commit baseline
+  - Higher weight if first commit touches sensitive paths (see SIG-003)
+  - Consider time-decay: first commits years ago are less suspicious than recent ones
+- **Signals to emit**: `first_time_large_change` with commit count, size metrics, and percentile
+
+### SIG-003: Sensitive Path Touches
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Detect commits that modify security-sensitive files or directories
+- **Rationale**: Attackers target CI configs, dependency manifests, credentials, and build scripts to establish persistence or inject malicious code.
+- **Implementation Details**:
+  - Default sensitive patterns:
+    - CI/CD: `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`
+    - Dependencies: `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
+    - Credentials: `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
+    - Build scripts: `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
+  - Support user-provided patterns file (`--sensitive-paths`)
+  - Weight by how unusual it is for the actor to touch these paths
+- **Signals to emit**: `sensitive_path` with matched pattern, path, and actor's historical touch rate
+
+### SIG-004: Unusual Commit Message Patterns
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Flag commits with message anomalies that deviate from actor or repo norms
+- **Rationale**: Attackers may use generic messages to avoid scrutiny, or messages that don't match an actor's typical style.
+- **Implementation Details**:
+  - Detect anomalies:
+    - Empty or near-empty messages (< 10 chars)
+    - Messages that don't match actor's typical patterns (e.g., usually uses conventional commits, suddenly doesn't)
+    - Unusual language or character sets for the actor
+    - Generic messages like "fix", "update", "changes" on large commits
+  - Build per-actor message length baseline (mean/stddev)
+  - Optional: detect if message references non-existent issues/tickets
+- **Signals to emit**: `message_anomaly` with anomaly type, message snippet, and baseline comparison
+
+### SIG-005: Cross-Branch Analysis Support
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Add `--all-branches` flag to scan entire repository history across all refs
+- **Rationale**: Malicious code can be introduced on any branch. Current implementation only scans HEAD.
+- **Implementation Details**:
+  - Add `--all-branches` CLI flag
+  - Pass `--all` to `git log` when enabled
+  - Handle duplicate commits that appear in multiple branches (dedupe by SHA)
+  - Consider `--branches` and `--remotes` variants for finer control
+- **Related**: ADR-002
+
+### SIG-006: Actor-Level Aggregation and Ranking
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Aggregate signals per actor and rank actors by total suspicion score
+- **Rationale**: Security analysts need to answer "who should I investigate?" not just "which commits are suspicious?"
+- **Implementation Details**:
+  - Add `actors` section to JSON report
+  - Per-actor fields: canonical identity, total score, signal counts by type, top N suspicious commits
+  - Rank actors by total score or configurable metric (e.g., max single commit score)
+  - Include actor metadata: first seen, last seen, total commits, email aliases
+- **Related**: ADR-002
+
+### PERF-001: Single-Pass Streaming with Delayed Scoring
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Eliminate the second git log pass by buffering early commits and scoring them after baselines stabilize
+- **Rationale**: Two-pass scanning doubles runtime for million-commit repositories. This is the primary performance bottleneck.
+- **Implementation Details**:
+  - Add per-actor commit buffer (configurable size, default 50 commits)
+  - During streaming:
+    - Always update baselines for every commit
+    - If actor has < N commits: store commit in buffer (lightweight struct with scoring-relevant fields)
+    - If actor has >= N commits: score immediately against current baseline
+  - After stream completes:
+    - Iterate buffered commits per actor
+    - Score each against the actor's final baseline
+    - Merge into top-N suspicious list
+  - Buffer struct should be minimal: SHA, timestamp, additions, deletions, files count, message length
+  - Add `--buffer-size` CLI flag to tune memory vs. baseline accuracy trade-off
+- **Memory Impact**: ~200 bytes per buffered commit × 50 commits × number of actors. For 10K actors = ~100MB buffer overhead.
+- **Related**: ADR-003
