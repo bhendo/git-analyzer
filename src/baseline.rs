@@ -31,6 +31,10 @@ impl Welford {
             None
         }
     }
+
+    pub fn stddev(&self) -> Option<f64> {
+        self.variance().map(|value| value.sqrt())
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -44,6 +48,12 @@ pub struct SizeStats {
 pub struct ActorBaseline {
     pub size: SizeStats,
     pub hourly_histogram: [u64; 24],
+}
+
+impl ActorBaseline {
+    pub fn total_commits(&self) -> u64 {
+        self.hourly_histogram.iter().sum()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -72,12 +82,16 @@ impl BaselineStats {
         }
     }
 
+    pub fn actor(&self, actor: &str) -> Option<&ActorBaseline> {
+        self.actors.get(actor)
+    }
+
     pub fn actor_count(&self) -> usize {
         self.actors.len()
     }
 }
 
-fn parse_hour(value: &str) -> Option<usize> {
+pub(crate) fn parse_hour(value: &str) -> Option<usize> {
     let bytes = value.as_bytes();
     let t_pos = bytes.iter().position(|b| *b == b'T')?;
     if t_pos + 2 >= bytes.len() {

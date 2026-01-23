@@ -34,8 +34,8 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Notes**: Baselines computed per author during scan; memory bounded by actor count
 
 ### 2026-01-23 - MVP-004: Anomaly scoring and top-N ranking
-- **Status**: In Progress
-- **Description**: Score commits against baselines and keep top suspicious results
+- **Status**: Completed
+- **Description**: Score commits against baselines, capture explainable signals, and keep top suspicious results
 - **URL**: https://github.com/bhendo/git-analyzer-codex/issues/4
 - **Notes**: Store explainable signal reasons for each commit
 
