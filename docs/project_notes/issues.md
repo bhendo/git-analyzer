@@ -103,7 +103,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 ### SIG-003: Sensitive Path Touches
 
 - **Status**: Planned
-- **Priority**: High
+- **Priority**: Critical (Research-validated)
 - **Description**: Detect commits that modify security-sensitive files or directories
 - **Rationale**: Attackers target CI configs, dependency manifests, credentials, and build scripts to establish persistence or inject malicious code.
 - **Implementation Details**:
@@ -115,6 +115,20 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Support user-provided patterns file (`--sensitive-paths`)
   - Weight by how unusual it is for the actor to touch these paths
 - **Signals to emit**: `sensitive_path` with matched pattern, path, and actor's historical touch rate
+
+### SIG-007: File Ownership Anomaly
+
+- **Status**: Planned
+- **Priority**: Critical (Research-validated)
+- **Description**: Detect when a contributor modifies files they have never touched before
+- **Rationale**: Core Anomalicious factor ("file history"). Low-privilege contributor suddenly touching auth code is suspicious.
+- **Implementation Details**:
+  - Track per-actor file touch history (directories or file patterns to bound memory)
+  - Signal when commit touches files outside actor's historical areas
+  - Higher weight when combined with other signals (new contributor + unfamiliar files)
+  - Consider directory-level tracking to bound memory usage
+- **Signals to emit**: `file_ownership_anomaly` with path, actor's historical touch rate, ownership percentage
+- **Research**: Anomalicious uses "proportion of ownership" as a key detection factor
 
 ### SIG-004: Unusual Commit Message Patterns
 

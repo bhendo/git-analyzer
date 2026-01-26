@@ -13,6 +13,7 @@ Detects commits where size metrics are statistical outliers for the actor.
 - **Trigger**: Value > 2 z-scores above actor's mean (per metric)
 - **Weight**: The z-score value itself
 - **Notes**: Package manager lockfiles are excluded from size calculations (see ADR-005)
+- **Research**: Core factor in Anomalicious (ICSE 2021) - "outlier change properties"
 
 ### off_hours
 
@@ -22,6 +23,7 @@ Detects commits made during unusual hours for the actor.
 - **Requirements**: Actor must have ≥20 commits for signal to fire
 - **Weight**: 1.0 standard, 1.5 if hour ratio ≤2%
 - **Notes**: Uses UTC hour from author_time
+- **Research**: Behavioral baseline deviation; used in enterprise GitHub anomaly detection
 
 ### author_committer_mismatch
 
@@ -34,6 +36,7 @@ Detects commits where author and committer identities differ after alias normali
   - +0.5 if committer has 0 commits (unknown committer)
 - **CLI flags**: `--ci-allowlist` to specify additional bot emails to filter
 - **Notes**: Default CI allowlist includes common bots (GitHub Actions, GitLab CI, etc.)
+- **Research**: Impersonation is a key attack vector; tj-actions attack used disguised commits
 
 ### first_time_large_change
 
@@ -43,29 +46,123 @@ Detects unusually large changes made within an actor's first N commits.
 - **Weight**: The z-score value
 - **CLI flags**: `--first-commit-window` to configure N (default: 3)
 - **Notes**: Package manager lockfiles excluded; compares against all actors' first commits, not just the individual
+- **Research**: "Contributor trust" is a core Anomalicious factor
 
 ## Planned Signals
 
-### Requiring No Extra Git Data
+### Critical Priority
 
-- **author_committer_time_gap** - Large delta between author_time and committer_time (e.g., > 7 days)
-- **binary_heavy** - High ratio of binary files (numstat "-" entries)
-- **message_anomaly** - Empty/very short message or suspicious keywords (WIP, tmp, fixup!, squash!)
-- **deletion_ratio_spike** - High deletions-to-additions ratio for the actor
-- **merge_size_outlier** - Merge commit (parents > 1) with size_outlier signal
+#### sensitive_path (SIG-003)
 
-### Requiring Minimal Git Log Changes
+Detects commits that modify security-sensitive files or directories.
 
-- **path_sensitivity** - Touches high-risk paths (infra/auth/ci/secrets/etc)
-- **extension_anomaly** - Unusual file extensions for the actor
-- **directory_scatter** - Unusually high number of top-level directories changed
-- **rename_copy_spike** - Mass renames/copies in a single commit
+- **Rationale**: Attackers specifically target CI configs and dependency files. This is a core Anomalicious factor ("sensitive files") and the #1 attack vector in recent supply chain attacks.
+- **Default patterns**:
+  - CI/CD: `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`
+  - Dependencies: `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
+  - Credentials: `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
+  - Build scripts: `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
+- **CLI flags**: `--sensitive-paths` for user-provided patterns file
+- **Weight**: Fixed weight per sensitive path group; higher if actor rarely touches these paths
+- **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files
+
+#### file_ownership_anomaly (NEW)
+
+Detects when a contributor modifies files they have never touched before.
+
+- **Rationale**: A core Anomalicious factor ("file history"). Low-privilege contributor suddenly touching auth code is suspicious.
+- **Implementation**:
+  - Track per-actor file touch history (directories or file patterns to bound memory)
+  - Signal when commit touches files outside actor's historical areas
+  - Higher weight when combined with other signals (new contributor + unfamiliar files)
+- **Weight**: Base weight + multiplier if touching sensitive paths
+- **Research**: Anomalicious uses "proportion of ownership" as a key detection factor
+
+### High Priority
+
+#### author_committer_time_gap
+
+Detects large delta between author_time and committer_time.
+
+- **Rationale**: Can indicate rebased malicious commits or timestamp manipulation
+- **Trigger**: Gap > threshold (e.g., 7 days) or z-score against actor baseline
+- **Data**: author_time/committer_time already available
+- **Research**: Timestamp anomalies used in forensic analysis of compromised repos
+
+#### binary_heavy
+
+Detects high ratio of binary files in a commit.
+
+- **Rationale**: Binary files can hide malicious payloads; harder to review
+- **Trigger**: High ratio of binary files (numstat "-" entries)
+- **Weight**: Ratio-based; increase with total file count
+- **Data**: File stats already include None for binary changes
+
+#### merge_size_outlier
+
+Detects merge commits with unusual size characteristics.
+
+- **Rationale**: Malicious changes can be hidden in large merge commits
+- **Trigger**: Merge commit (parents > 1) with size_outlier signal
+- **Weight**: Bonus weight when merge + size_outlier triggered
+- **Data**: Parents already available
+
+### Medium Priority
+
+#### message_anomaly (SIG-004)
+
+Detects commits with message anomalies that deviate from norms.
+
+- **Rationale**: Attackers may use generic messages to avoid scrutiny
+- **Anomalies detected**:
+  - Empty or very short messages (< 10 chars)
+  - Generic messages ("fix", "update", "changes") on large commits
+  - Suspicious keywords: WIP, tmp, fixup!, squash!
+  - Deviation from actor's typical message patterns
+- **Weight**: Small fixed weight
+- **Research**: Lower signal-to-noise ratio but useful as supporting signal
+
+#### deletion_ratio_spike
+
+Detects high deletions-to-additions ratio for the actor.
+
+- **Rationale**: Unusual deletion patterns may indicate data exfiltration prep or sabotage
+- **Trigger**: Ratio threshold or z-score against per-actor history
+- **Data**: Additions/deletions already available
+
+#### extension_anomaly
+
+Detects unusual file extensions for the actor.
+
+- **Rationale**: Actor who normally edits `.js` files suddenly editing `.sh` or `.yml` is notable
+- **Trigger**: Compare extension distribution to actor baseline
+- **Data**: File paths already collected
+
+#### directory_scatter
+
+Detects unusually high number of top-level directories changed.
+
+- **Rationale**: Commits touching many unrelated areas may indicate broad unauthorized changes
+- **Trigger**: Z-score against per-actor baseline
+- **Data**: File paths already collected
+
+### Low Priority
+
+#### rename_copy_spike
+
+Detects mass renames/copies in a single commit.
+
+- **Rationale**: Can be used to obscure malicious changes
+- **Trigger**: Threshold on rename/copy count
+- **Data**: Requires `git log --name-status` and parsing R/C entries
 
 ## Explicitly Excluded (Expensive)
 
-- **ownership_mismatch** - Needs ownership map
+These signals require expensive operations or external data:
+
+- **gpg_signature_missing** - Needs `git log --show-signature`; research shows 95.4% of users never sign commits, limiting signal value
 - **entropy_heavy_changes** - Needs per-path baselines or content inspection
-- **gpg_signature_missing** - Needs `git log --show-signature`
+- **pr_context** - Would need GitHub/GitLab API integration (out of scope for git-only tool)
 
 ## Implementation Details
 
@@ -82,3 +179,46 @@ Changes to these files are excluded from size-based signal calculations:
 - package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml
 - Cargo.lock, Pipfile.lock, poetry.lock, Gemfile.lock
 - composer.lock, go.sum, packages.lock.json, packages-lock.json
+
+## Research Sources
+
+This signal design is informed by academic research and real-world attack analysis:
+
+### Academic Papers
+
+- **Anomalicious (ICSE 2021)** - Microsoft Research
+  - URL: https://www.microsoft.com/en-us/research/publication/anomalicious-automated-detection-of-anomalous-and-potentially-malicious-commits-on-github/
+  - Authors: D. Gonzalez, T. Zimmermann, P. Godefroid, M. Schäfer
+  - Key contribution: 5-factor detection model (outlier properties, sensitive files, file history, PRs, contributor trust)
+  - Results: Identified 53.33% of malicious commits while flagging <1% of commits in most repos
+
+- **SoK: Taxonomy of Attacks on Open-Source Software Supply Chains** (IEEE S&P)
+  - URL: https://oaklandsok.github.io/papers/ladisa2023.pdf
+  - Key contribution: Comprehensive taxonomy of supply chain attack vectors
+
+- **NSF Research on GitHub Contribution Attribution**
+  - URL: https://par.nsf.gov/biblio/10608680
+  - Key finding: 85.9% of projects vulnerable to contribution workflow abuse
+  - Key finding: 95.4% of users never sign commits
+
+### Real-World Attack Analysis
+
+- **tj-actions/changed-files Supply Chain Attack (March 2025)** - Palo Alto Unit 42
+  - URL: https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/
+  - Attack pattern: Modified GitHub Action code, retroactively updated version tags
+  - Detection signals: Commit disguised as renovate[bot], modified CI workflow files
+
+- **GhostAction Campaign** - GitGuardian
+  - URL: https://blog.gitguardian.com/ghostaction-campaign-3-325-secrets-stolen/
+  - Impact: 3,325 secrets stolen across 817 repositories
+  - Attack pattern: Injected malicious workflows, targeted CI/CD pipelines
+
+- **Octopus Scanner Malware**
+  - Attack pattern: Targeted NetBeans projects by modifying build files
+  - Detection signals: Modifications to build infrastructure files
+
+### Detection Tool References
+
+- **Enterprise GitHub Security Anomaly Detection** (Shell IT, 2023)
+  - Analyzed 227M audit entries across 6000 users
+  - Used unsupervised learning for behavioral baseline deviation

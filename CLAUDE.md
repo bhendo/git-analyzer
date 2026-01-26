@@ -8,6 +8,7 @@ This project maintains institutional knowledge in `docs/project_notes/` for cons
 - **decisions.md** - Architectural Decision Records (ADRs) with context and trade-offs
 - **key_facts.md** - Project configuration, credentials, ports, important URLs
 - **issues.md** - Work log with ticket IDs, descriptions, and URLs
+- **research.md** - Research findings, academic sources, and attack pattern analysis
 
 ### Memory-Aware Protocols
 
@@ -37,6 +38,11 @@ This project maintains institutional knowledge in `docs/project_notes/` for cons
 - Update `docs/anomaly_signals.md` with the signal's description, trigger conditions, weight, and any CLI flags
 - Move signals from "Planned" to "Implemented" section when completed
 - Keep implementation details (constants, ignored files) in sync with code
+
+**When researching or designing new features:**
+- Check `docs/project_notes/research.md` for existing research findings
+- Document new research with sources, key findings, and relevance to project
+- Reference academic papers and real-world attack analysis where applicable
 
 ### Style Guidelines for Memory Files
 
