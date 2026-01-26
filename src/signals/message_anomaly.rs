@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
 
 /// Minimum message length (chars) below which a message is considered "short".
 pub const MIN_MESSAGE_LENGTH: usize = 10;
@@ -98,49 +98,24 @@ fn is_generic_message(msg_lower: &str) -> bool {
 
 /// Check if the commit is considered "large" based on size metrics.
 fn is_large_commit(ctx: &CommitContext, baseline: &ActorBaseline) -> bool {
-    // Check additions z-score
-    if let Some(stddev) = baseline.size.additions.stddev() {
-        if stddev > 0.0 {
-            let mean = baseline.size.additions.mean();
-            let value = ctx.non_ignored.additions as f64;
-            if value > mean {
-                let zscore = (value - mean) / stddev;
-                if zscore >= GENERIC_LARGE_COMMIT_ZSCORE {
-                    return true;
-                }
-            }
-        }
-    }
-
-    // Check deletions z-score
-    if let Some(stddev) = baseline.size.deletions.stddev() {
-        if stddev > 0.0 {
-            let mean = baseline.size.deletions.mean();
-            let value = ctx.non_ignored.deletions as f64;
-            if value > mean {
-                let zscore = (value - mean) / stddev;
-                if zscore >= GENERIC_LARGE_COMMIT_ZSCORE {
-                    return true;
-                }
-            }
-        }
-    }
-
-    // Check files_changed z-score
-    if let Some(stddev) = baseline.size.files_changed.stddev() {
-        if stddev > 0.0 {
-            let mean = baseline.size.files_changed.mean();
-            let value = ctx.non_ignored.files_changed as f64;
-            if value > mean {
-                let zscore = (value - mean) / stddev;
-                if zscore >= GENERIC_LARGE_COMMIT_ZSCORE {
-                    return true;
-                }
-            }
-        }
-    }
-
-    false
+    compute_zscore_if_outlier(
+        &baseline.size.additions,
+        ctx.non_ignored.additions as f64,
+        GENERIC_LARGE_COMMIT_ZSCORE,
+    )
+    .is_some()
+        || compute_zscore_if_outlier(
+            &baseline.size.deletions,
+            ctx.non_ignored.deletions as f64,
+            GENERIC_LARGE_COMMIT_ZSCORE,
+        )
+        .is_some()
+        || compute_zscore_if_outlier(
+            &baseline.size.files_changed,
+            ctx.non_ignored.files_changed as f64,
+            GENERIC_LARGE_COMMIT_ZSCORE,
+        )
+        .is_some()
 }
 
 /// Check if the message length deviates significantly from actor's baseline.

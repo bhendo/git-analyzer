@@ -19,7 +19,7 @@ pub(crate) mod test_helpers;
 
 use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
-use crate::baseline::{ActorBaseline, BaselineStats};
+use crate::baseline::{ActorBaseline, BaselineStats, Welford};
 use crate::git_log::GitCommit;
 use crate::report::Signal;
 use crate::sensitive_paths::SensitivePathConfig;
@@ -103,6 +103,30 @@ fn file_is_ignored(path: &str) -> bool {
     PACKAGE_MANAGER_IGNORES
         .iter()
         .any(|ignored| name.eq_ignore_ascii_case(ignored))
+}
+
+/// Compute z-score if value is an outlier above the mean.
+///
+/// Returns `Some(zscore)` if:
+/// - stddev > 0
+/// - value > mean
+/// - zscore >= threshold
+///
+/// Otherwise returns `None`.
+pub(crate) fn compute_zscore_if_outlier(stats: &Welford, value: f64, threshold: f64) -> Option<f64> {
+    let stddev = stats.stddev().unwrap_or(0.0);
+    if stddev <= 0.0 {
+        return None;
+    }
+    let mean = stats.mean();
+    if value <= mean {
+        return None;
+    }
+    let zscore = (value - mean) / stddev;
+    if zscore < threshold {
+        return None;
+    }
+    Some(zscore)
 }
 
 /// Extract directory at specified depth from a file path.

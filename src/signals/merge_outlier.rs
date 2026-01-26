@@ -4,7 +4,7 @@ use crate::baseline::{ActorBaseline, Welford};
 use crate::report::Signal;
 
 use super::size_outlier::MIN_SIZE_ZSCORE;
-use super::{CommitContext, SignalDetector};
+use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
 
 pub const MERGE_SIZE_WEIGHT_BONUS: f64 = 0.5; // Bonus weight for size outliers in merge commits
 
@@ -69,18 +69,7 @@ impl SignalDetector for MergeSizeOutlierDetector {
 }
 
 fn check_merge_size_outlier(stats: &Welford, value: f64) -> Option<(f64, f64)> {
-    let stddev = stats.stddev().unwrap_or(0.0);
-    if stddev <= 0.0 {
-        return None;
-    }
-    let mean = stats.mean();
-    if value <= mean {
-        return None;
-    }
-    let zscore = (value - mean) / stddev;
-    if zscore < MIN_SIZE_ZSCORE {
-        return None;
-    }
+    let zscore = compute_zscore_if_outlier(stats, value, MIN_SIZE_ZSCORE)?;
     Some((zscore, value))
 }
 

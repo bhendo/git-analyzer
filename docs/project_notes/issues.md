@@ -16,6 +16,85 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
+### ISSUE-004: Add TestFixture Struct to Reduce Test Boilerplate
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Create a TestFixture struct to eliminate repetitive 5-line test setup preamble
+- **Rationale**: Every detector test repeats the same pattern of creating AliasMap, BaselineStats, CIAllowlist, SensitivePathConfig, and CommitContext
+- **Implementation Details**:
+  - Add `TestFixture` struct to `signals/test_helpers.rs` holding all common test dependencies
+  - Implement `Default` for standard test setup
+  - Add `TestFixture::with_sensitive_defaults()` for tests needing sensitive path patterns
+  - Add `TestFixture::context(&self, commit: &GitCommit) -> CommitContext` helper method
+  - Refactor all detector tests to use TestFixture
+- **Impact**: Eliminates ~200 lines of repetitive setup across all test files
+- **Files Affected**: `src/signals/test_helpers.rs`, all `src/signals/*.rs` test modules
+
+### ISSUE-005: Extract File Stat Distribution Helper
+
+- **Status**: Planned
+- **Priority**: Low
+- **Description**: Extract duplicated file stat distribution logic into a shared helper function
+- **Rationale**: The logic for distributing additions/deletions evenly across files (with remainder handling) appears twice in test_helpers.rs
+- **Implementation Details**:
+  - Add `distribute_file_stats(additions: u64, deletions: u64, files: usize) -> Vec<GitFileStat>` to `test_helpers.rs`
+  - Refactor `make_commit_with_emails()` (lines 44-70) to use the helper
+  - Refactor `make_merge_commit()` (lines 224-251) to use the helper
+- **Impact**: Removes ~25 lines of duplicated logic, improves maintainability
+- **Files Affected**: `src/signals/test_helpers.rs`
+
+### ISSUE-006: Add SizeMetrics Struct for Grouped Size Checks
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Create a SizeMetrics struct to encapsulate the common pattern of checking additions/deletions/files_changed as a group
+- **Rationale**: Multiple detectors check all three size metrics in sequence with identical patterns
+- **Implementation Details**:
+  - Add `SizeMetrics { additions: f64, deletions: f64, files_changed: f64 }` struct
+  - Add `SizeMetrics::from_non_ignored(stats: &NonIgnoredStats) -> Self` constructor
+  - Add `SizeMetrics::any_outlier(&self, baseline: &SizeStats, threshold: f64) -> Option<f64>` method
+  - Add `SizeMetrics::all_outliers(&self, baseline: &SizeStats, threshold: f64) -> Vec<(String, f64, f64)>` for detailed results
+  - Refactor `SizeOutlierDetector`, `MergeSizeOutlierDetector`, and `is_large_commit()` to use SizeMetrics
+- **Impact**: Cleaner detector code, easier to add new size-based signals
+- **Files Affected**: `src/signals/mod.rs`, `src/signals/size_outlier.rs`, `src/signals/merge_outlier.rs`, `src/signals/message_anomaly.rs`
+- **Depends On**: ISSUE-003
+
+### ISSUE-007: Consider Replacing Custom Timestamp Parsing with Chrono
+
+- **Status**: Planned
+- **Priority**: Low
+- **Description**: Evaluate replacing custom ISO 8601 timestamp parsing with the chrono crate
+- **Rationale**: Custom `parse_timestamp()` in baseline.rs is ~55 lines handling leap years and timezone offsets. Chrono handles more edge cases (DST, etc.) and is widely trusted.
+- **Implementation Details**:
+  - Add `chrono` dependency (evaluate size impact on binary)
+  - Replace `parse_timestamp()` and `parse_hour()` with chrono equivalents
+  - Remove `days_since_epoch()` and `parse_digits()` helper functions
+  - Verify all existing timestamp tests pass
+- **Trade-offs**:
+  - Pro: Simpler code, handles more edge cases, battle-tested
+  - Con: Adds ~500KB to binary size, external dependency
+- **Decision**: Optional - current implementation is correct and tested. Only proceed if encountering edge cases or if binary size is not a concern.
+- **Files Affected**: `src/baseline.rs`, `Cargo.toml`
+
+### ISSUE-008: Add Detector Registry Pattern for CLI Flags
+
+- **Status**: Planned
+- **Priority**: Low
+- **Description**: Implement a detector registry pattern to enable selective signal enabling/disabling via CLI flags
+- **Rationale**: Currently `default_detectors()` returns all 10 detectors hard-coded. Users may want to disable noisy signals or focus on specific ones.
+- **Implementation Details**:
+  - Add `DetectorRegistry` struct with registration mechanism
+  - Each detector registers with a name (e.g., "size_outlier", "off_hours")
+  - Add `DetectorRegistry::enabled(&self, names: &[&str]) -> Vec<Box<dyn SignalDetector>>` method
+  - Add `--disable-signal <name>` and `--enable-signal <name>` CLI flags
+  - Add `--list-signals` CLI flag to show available detectors with descriptions
+- **Trade-offs**:
+  - Pro: User flexibility, useful for tuning false positive rates
+  - Con: Additional complexity, only needed if users request it
+- **Decision**: Only implement if users request signal filtering capability
+- **Files Affected**: `src/signals/mod.rs`, `src/main.rs`, `src/scanner.rs`
+
 ### PERF-001: Single-Pass Streaming with Delayed Scoring
 
 - **Status**: Planned
@@ -103,6 +182,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-003: Extract Z-Score Utility Function
+
+- **Status**: Completed
+- **Description**: Extract duplicated Z-score calculation logic into a shared utility function
+- **URL**: N/A
+- **Notes**:
+  - Added `compute_zscore_if_outlier(stats: &Welford, value: f64, threshold: f64) -> Option<f64>` to `signals/mod.rs`
+  - Refactored `size_outlier.rs:check_size_outlier()` to use the utility (reduced from 18 to 5 lines)
+  - Refactored `message_anomaly.rs:is_large_commit()` to use the utility (eliminated 3x inline duplication)
+  - Refactored `merge_outlier.rs:check_merge_size_outlier()` to use the utility (reduced from 14 to 3 lines)
+  - Reduced `message_anomaly.rs` from 538 to 513 lines
+  - All 78 tests pass
 
 ### 2026-01-26 - SIG-004: Message Anomaly Signal
 

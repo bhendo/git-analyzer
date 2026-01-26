@@ -3,7 +3,7 @@
 use crate::baseline::{ActorBaseline, Welford};
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
 
 pub const MIN_SIZE_ZSCORE: f64 = 2.0;
 
@@ -44,18 +44,7 @@ impl SignalDetector for SizeOutlierDetector {
 }
 
 pub(crate) fn check_size_outlier(stats: &Welford, value: f64, label: &str) -> Option<Signal> {
-    let stddev = stats.stddev().unwrap_or(0.0);
-    if stddev <= 0.0 {
-        return None;
-    }
-    let mean = stats.mean();
-    if value <= mean {
-        return None;
-    }
-    let zscore = (value - mean) / stddev;
-    if zscore < MIN_SIZE_ZSCORE {
-        return None;
-    }
+    let zscore = compute_zscore_if_outlier(stats, value, MIN_SIZE_ZSCORE)?;
     Some(Signal {
         signal_type: "size_outlier".to_string(),
         value: format!("{label}={value:.0} z={zscore:.2}"),
