@@ -81,18 +81,21 @@ Detects when a contributor modifies files in directories they have never touched
 - **Notes**: Root-level files are excluded from tracking; directories tracked at depth 2 (e.g., `src/auth`, `.github/workflows`)
 - **Research**: Core Anomalicious factor ("file history" / "proportion of ownership"); low-privilege contributor suddenly touching auth code is suspicious
 
-## Planned Signals
-
-### High Priority
-
-#### author_committer_time_gap
+### author_committer_time_gap
 
 Detects large delta between author_time and committer_time.
 
-- **Rationale**: Can indicate rebased malicious commits or timestamp manipulation
-- **Trigger**: Gap > threshold (e.g., 7 days) or z-score against actor baseline
-- **Data**: author_time/committer_time already available
-- **Research**: Timestamp anomalies used in forensic analysis of compromised repos
+- **Trigger**: Gap between timestamps exceeds 7 days (604,800 seconds)
+- **Weight**:
+  - Formula: `1.0 + 0.5 * log2(gap_days / 7)`
+  - Capped at 3.0 for extreme gaps
+  - 7-day gap = 1.0, 14-day = 1.5, 56-day = 2.5
+- **Notes**: Uses absolute value of gap (direction doesn't matter); skips if either timestamp cannot be parsed; no minimum commits required since this is a per-commit anomaly
+- **Research**: Timestamp anomalies used in forensic analysis of compromised repos; can indicate rebased malicious commits or timestamp manipulation
+
+## Planned Signals
+
+### High Priority
 
 #### binary_heavy
 
@@ -180,6 +183,7 @@ These signals require expensive operations or external data:
 - `OWNERSHIP_DIR_DEPTH`: 2 - Directory depth for file ownership tracking
 - `UNFAMILIAR_THRESHOLD`: 0.5 - Minimum unfamiliar ratio to trigger file_ownership_anomaly
 - `MIN_COMMITS_FOR_OWNERSHIP`: 5 - Minimum commits before file_ownership_anomaly can fire
+- `TIME_GAP_THRESHOLD_SECS`: 604,800 - Minimum gap (7 days) to trigger author_committer_time_gap
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 
