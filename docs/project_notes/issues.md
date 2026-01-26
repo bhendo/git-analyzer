@@ -32,20 +32,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Optional: detect if message references non-existent issues/tickets
 - **Signals to emit**: `message_anomaly` with anomaly type, message snippet, and baseline comparison
 
-### SIG-005: Cross-Branch Analysis Support
-
-- **Status**: Planned
-- **Priority**: High
-- **Description**: Add `--all-branches` flag to scan entire repository history across all refs
-- **Rationale**: Malicious code can be introduced on any branch. Current implementation only scans HEAD.
-- **Implementation Details**:
-  - Add `--all-branches` CLI flag
-  - Pass `--all` to `git log` when enabled
-  - Handle duplicate commits that appear in multiple branches (dedupe by SHA)
-  - Consider `--branches` and `--remotes` variants for finer control
-- **Related**: ADR-002
-
-
 ### PERF-001: Single-Pass Streaming with Delayed Scoring
 
 - **Status**: Planned
@@ -133,6 +119,18 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-002: Cross-Branch Analysis Support
+
+- **Status**: Completed
+- **Description**: Add `--all-branches` flag to scan entire repository history across all refs
+- **URL**: N/A
+- **Notes**:
+  - Added `--all-branches` CLI flag to scan command
+  - Passes `--all` to `git log` when enabled (git automatically dedupes by SHA)
+  - Updated `ScanConfig` report schema to include `all_branches` field
+  - Bumped schema_version to "mvp-003"
+  - Related: ADR-002
 
 ### 2026-01-26 - SIG-006: Actor-Level Aggregation and Ranking
 

@@ -68,6 +68,9 @@ struct ScanArgs {
     /// Ranking metric for actors: "total_score" or "max_commit_score".
     #[arg(long, default_value = "total_score")]
     actor_ranking: String,
+    /// Scan all branches and refs instead of just HEAD.
+    #[arg(long)]
+    all_branches: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -99,6 +102,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         &args.repo,
         args.since.as_deref(),
         args.until.as_deref(),
+        args.all_branches,
     )?;
 
     // Scan for suspicious commits (second pass)
@@ -106,6 +110,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         &args.repo,
         args.since.as_deref(),
         args.until.as_deref(),
+        args.all_branches,
         args.threshold,
         args.top,
         args.actor_top_commits,
@@ -129,6 +134,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         output: args.output.clone(),
         actor_top_commits: args.actor_top_commits,
         actor_ranking: args.actor_ranking.clone(),
+        all_branches: args.all_branches,
     };
 
     let stats = ScanStats {
@@ -139,7 +145,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     };
 
     let report = Report {
-        schema_version: "mvp-002".to_string(),
+        schema_version: "mvp-003".to_string(),
         version: "0.1.0".to_string(),
         generated_at_unix,
         repo: args.repo,

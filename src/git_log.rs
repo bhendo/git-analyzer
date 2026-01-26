@@ -109,7 +109,12 @@ impl<R: BufRead> Iterator for GitLogStream<R> {
     }
 }
 
-pub fn spawn_git_log(repo: &str, since: Option<&str>, until: Option<&str>) -> Result<Child> {
+pub fn spawn_git_log(
+    repo: &str,
+    since: Option<&str>,
+    until: Option<&str>,
+    all_branches: bool,
+) -> Result<Child> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
@@ -120,6 +125,9 @@ pub fn spawn_git_log(repo: &str, since: Option<&str>, until: Option<&str>) -> Re
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
 
+    if all_branches {
+        cmd.arg("--all");
+    }
     if let Some(since) = since {
         cmd.arg("--since").arg(since);
     }

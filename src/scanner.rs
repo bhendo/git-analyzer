@@ -81,10 +81,11 @@ impl Scanner {
         repo: &str,
         since: Option<&str>,
         until: Option<&str>,
+        all_branches: bool,
     ) -> anyhow::Result<u64> {
         let mut count = 0u64;
         let mut first_commit_buffers: HashMap<String, VecDeque<u64>> = HashMap::new();
-        scan_git_log(repo, since, until, |commit| {
+        scan_git_log(repo, since, until, all_branches, |commit| {
             count += 1;
             let actor_key = actor_key(commit, &self.aliases);
             self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
@@ -138,6 +139,7 @@ impl Scanner {
         repo: &str,
         since: Option<&str>,
         until: Option<&str>,
+        all_branches: bool,
         threshold: f64,
         top: usize,
         actor_top_commits: usize,
@@ -147,7 +149,7 @@ impl Scanner {
         let mut remaining_by_actor: HashMap<String, u64> = HashMap::new();
         let mut actor_aggregations: HashMap<String, ActorAggregation> = HashMap::new();
 
-        scan_git_log(repo, since, until, |commit| {
+        scan_git_log(repo, since, until, all_branches, |commit| {
             let actor = actor_key(commit, &self.aliases);
             let remaining = remaining_by_actor.entry(actor.to_string()).or_insert_with(|| {
                 self.baselines
@@ -340,12 +342,13 @@ pub fn scan_git_log<F>(
     repo: &str,
     since: Option<&str>,
     until: Option<&str>,
+    all_branches: bool,
     mut handle: F,
 ) -> anyhow::Result<()>
 where
     F: FnMut(&GitCommit) -> anyhow::Result<()>,
 {
-    let mut child = spawn_git_log(repo, since, until)?;
+    let mut child = spawn_git_log(repo, since, until, all_branches)?;
     let stdout = child.stdout.take().context("git log missing stdout")?;
     let mut stream = GitLogStream::new(BufReader::new(stdout));
     while let Some(commit) = stream.next() {

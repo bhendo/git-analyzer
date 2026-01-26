@@ -25,6 +25,7 @@ pub struct ScanConfig {
     pub output: Option<String>,
     pub actor_top_commits: usize,
     pub actor_ranking: String,
+    pub all_branches: bool,
 }
 
 #[derive(Serialize)]
