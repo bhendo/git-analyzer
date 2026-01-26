@@ -41,6 +41,15 @@ impl AliasMap {
             .map(|value| value.as_str())
             .unwrap_or(email)
     }
+
+    /// Returns all email aliases that map to the given canonical email.
+    pub fn aliases_for(&self, canonical: &str) -> Vec<String> {
+        self.map
+            .iter()
+            .filter(|(_, v)| v.as_str() == canonical)
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
 }
 
 #[cfg(test)]

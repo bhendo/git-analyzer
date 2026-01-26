@@ -97,7 +97,6 @@ pub fn make_test_context<'a>(
 ) -> CommitContext<'a> {
     CommitContext {
         commit,
-        actor_key: "test@example.com",
         aliases,
         all_baselines,
         ci_allowlist,

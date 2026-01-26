@@ -64,8 +64,6 @@ pub struct NonIgnoredStats {
 /// Context provided to signal detectors for each commit.
 pub struct CommitContext<'a> {
     pub commit: &'a GitCommit,
-    /// Canonical actor key (email after alias resolution).
-    pub actor_key: &'a str,
     pub aliases: &'a AliasMap,
     pub all_baselines: &'a BaselineStats,
     pub ci_allowlist: &'a CIAllowlist,

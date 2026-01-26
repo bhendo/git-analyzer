@@ -62,6 +62,12 @@ struct ScanArgs {
     /// Optional output path for the JSON report (stdout if omitted).
     #[arg(long)]
     output: Option<String>,
+    /// Number of top suspicious commits per actor in profile.
+    #[arg(long, default_value_t = 5)]
+    actor_top_commits: usize,
+    /// Ranking metric for actors: "total_score" or "max_commit_score".
+    #[arg(long, default_value = "total_score")]
+    actor_ranking: String,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -96,13 +102,21 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     )?;
 
     // Scan for suspicious commits (second pass)
-    let (suspicious, suspicious_count) = scanner.scan_suspicious(
+    let scan_result = scanner.scan_suspicious(
         &args.repo,
         args.since.as_deref(),
         args.until.as_deref(),
         args.threshold,
         args.top,
+        args.actor_top_commits,
     )?;
+
+    // Build actor profiles from aggregations
+    let suspicious_actor_count = scan_result.actor_aggregations.len() as u64;
+    let actors = scanner.build_actor_profiles(scan_result.actor_aggregations, &args.actor_ranking);
+
+    // Count total actors from baselines
+    let actor_count = scanner.baselines.actors_iter().count() as u64;
 
     let scan = ScanConfig {
         since: args.since.clone(),
@@ -113,21 +127,26 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         aliases: args.aliases.clone(),
         sensitive_paths: args.sensitive_paths.clone(),
         output: args.output.clone(),
+        actor_top_commits: args.actor_top_commits,
+        actor_ranking: args.actor_ranking.clone(),
     };
 
     let stats = ScanStats {
         scanned_commits,
-        suspicious_count,
+        suspicious_count: scan_result.suspicious_count,
+        actor_count,
+        suspicious_actor_count,
     };
 
     let report = Report {
-        schema_version: "mvp-001".to_string(),
+        schema_version: "mvp-002".to_string(),
         version: "0.1.0".to_string(),
         generated_at_unix,
         repo: args.repo,
         scan,
         stats,
-        suspicious,
+        suspicious: scan_result.suspicious,
+        actors,
     };
 
     let output = serde_json::to_string_pretty(&report)?;

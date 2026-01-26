@@ -60,6 +60,33 @@ Use bullet lists for simplicity and easy scanning.
 - Group related information together
 - Mark deprecated items clearly with dates
 
+### CLI Flags
+
+**Scan command flags:**
+- `--repo` - Path to git repository (default: ".")
+- `--since` - Lower bound for commit timestamps
+- `--until` - Upper bound for commit timestamps
+- `--top` - Number of top suspicious commits (default: 200)
+- `--threshold` - Minimum score for inclusion (default: 3.0)
+- `--first-commit-window` - First N commits treated as "first-time" (default: 3)
+- `--aliases` - Path to alias file mapping identities
+- `--ci-allowlist` - Path to CI/bot email allowlist
+- `--sensitive-paths` - Path to custom sensitive path patterns
+- `--output` - Output file path (stdout if omitted)
+- `--actor-top-commits` - Top N suspicious commits per actor profile (default: 5)
+- `--actor-ranking` - Actor ranking metric: "total_score" or "max_commit_score" (default: "total_score")
+
+### Actor Aggregation
+
+**Key design decision**: Actors are identified by **author email**, not committer email.
+
+- Author = who wrote the code (set at commit creation)
+- Committer = who last applied the commit (changes on rebase, cherry-pick, etc.)
+
+Rationale: Security analysis focuses on "who wrote the suspicious code" rather than "who pushed it". The `author_committer_mismatch` signal separately tracks when these differ.
+
+See `docs/anomaly_signals.md` "Actor Aggregation" section for full details.
+
 ### Anomaly Signals
 
 See `docs/anomaly_signals.md` for the complete signal reference.

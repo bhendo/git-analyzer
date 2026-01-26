@@ -45,18 +45,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Consider `--branches` and `--remotes` variants for finer control
 - **Related**: ADR-002
 
-### SIG-006: Actor-Level Aggregation and Ranking
-
-- **Status**: Planned
-- **Priority**: High
-- **Description**: Aggregate signals per actor and rank actors by total suspicion score
-- **Rationale**: Security analysts need to answer "who should I investigate?" not just "which commits are suspicious?"
-- **Implementation Details**:
-  - Add `actors` section to JSON report
-  - Per-actor fields: canonical identity, total score, signal counts by type, top N suspicious commits
-  - Rank actors by total score or configurable metric (e.g., max single commit score)
-  - Include actor metadata: first seen, last seen, total commits, email aliases
-- **Related**: ADR-002
 
 ### PERF-001: Single-Pass Streaming with Delayed Scoring
 
@@ -128,6 +116,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
 ## Completed Work
+
+### 2026-01-26 - SIG-006: Actor-Level Aggregation and Ranking
+
+- **Status**: Completed
+- **Description**: Aggregate signals per actor and rank actors by total suspicion score
+- **URL**: N/A
+- **Notes**:
+  - Added `actors` section to JSON report with ActorProfile struct
+  - Per-actor fields: canonical_email, email_aliases, total_score, max_commit_score, total_commits, suspicious_commit_count, first_seen, last_seen, signal_counts, top_commits
+  - Added `--actor-top-commits` CLI flag (default 5) for top N commits per actor
+  - Added `--actor-ranking` CLI flag (default "total_score", alternative "max_commit_score")
+  - Updated ScanStats with actor_count and suspicious_actor_count
+  - Bumped schema_version to "mvp-002"
 
 ### 2026-01-26 - ISSUE-001: Cap Signal Weights at 3.0
 

@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashMap;
 
 #[derive(Serialize)]
 pub struct Report {
@@ -9,6 +10,7 @@ pub struct Report {
     pub scan: ScanConfig,
     pub stats: ScanStats,
     pub suspicious: Vec<SuspiciousCommit>,
+    pub actors: Vec<ActorProfile>,
 }
 
 #[derive(Serialize)]
@@ -21,12 +23,16 @@ pub struct ScanConfig {
     pub aliases: Option<String>,
     pub sensitive_paths: Option<String>,
     pub output: Option<String>,
+    pub actor_top_commits: usize,
+    pub actor_ranking: String,
 }
 
 #[derive(Serialize)]
 pub struct ScanStats {
     pub scanned_commits: u64,
     pub suspicious_count: u64,
+    pub actor_count: u64,
+    pub suspicious_actor_count: u64,
 }
 
 #[derive(Serialize)]
@@ -60,4 +66,26 @@ pub struct CommitSummary {
     pub files_changed: u64,
     pub parents: Vec<String>,
     pub message: String,
+}
+
+#[derive(Serialize)]
+pub struct ActorProfile {
+    pub canonical_email: String,
+    pub email_aliases: Vec<String>,
+    pub total_score: f64,
+    pub max_commit_score: f64,
+    pub total_commits: u64,
+    pub suspicious_commit_count: u64,
+    pub first_seen: String,
+    pub last_seen: String,
+    pub signal_counts: HashMap<String, u64>,
+    pub top_commits: Vec<ActorCommitRef>,
+}
+
+#[derive(Serialize)]
+pub struct ActorCommitRef {
+    pub sha: String,
+    pub score: f64,
+    pub ts: String,
+    pub signal_types: Vec<String>,
 }

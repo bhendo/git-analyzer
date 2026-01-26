@@ -51,6 +51,8 @@ pub struct ActorBaseline {
     pub hourly_histogram: [u64; 24],
     pub sensitive_path_touches: u64,
     pub touched_directories: HashSet<String>,
+    pub first_seen: Option<String>,
+    pub last_seen: Option<String>,
 }
 
 impl ActorBaseline {
@@ -101,18 +103,6 @@ impl BaselineStats {
         }
     }
 
-    pub fn update(
-        &mut self,
-        actor: &str,
-        additions: u64,
-        deletions: u64,
-        files_changed: u64,
-        author_time: &str,
-    ) {
-        self.update_size(actor, additions, deletions, files_changed);
-        self.update_time(actor, author_time);
-    }
-
     pub fn actor(&self, actor: &str) -> Option<&ActorBaseline> {
         self.actors.get(actor)
     }
@@ -149,6 +139,41 @@ impl BaselineStats {
             .entry(actor.to_string())
             .or_insert_with(ActorBaseline::default);
         baseline.touched_directories.insert(dir.to_string());
+    }
+
+    /// Update first_seen and last_seen timestamps for an actor.
+    pub fn update_timestamps(&mut self, actor: &str, author_time: &str) {
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
+
+        let new_ts = parse_timestamp(author_time);
+
+        match (&baseline.first_seen, &baseline.last_seen, new_ts) {
+            (None, None, Some(_)) => {
+                baseline.first_seen = Some(author_time.to_string());
+                baseline.last_seen = Some(author_time.to_string());
+            }
+            (Some(first), Some(last), Some(new)) => {
+                if let Some(first_ts) = parse_timestamp(first) {
+                    if new < first_ts {
+                        baseline.first_seen = Some(author_time.to_string());
+                    }
+                }
+                if let Some(last_ts) = parse_timestamp(last) {
+                    if new > last_ts {
+                        baseline.last_seen = Some(author_time.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Iterate over all actors and their baselines.
+    pub fn actors_iter(&self) -> impl Iterator<Item = (&String, &ActorBaseline)> {
+        self.actors.iter()
     }
 }
 

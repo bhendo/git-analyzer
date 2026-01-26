@@ -8,17 +8,43 @@ use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
 use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
-use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary};
+use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary, ActorProfile, ActorCommitRef};
 use crate::sensitive_paths::SensitivePathConfig;
 use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats, extract_directory, OWNERSHIP_DIR_DEPTH};
 
 /// Get the canonical actor key for a commit.
+///
+/// Uses the **author** email (not committer) because:
+/// - The author is who actually wrote the potentially suspicious code
+/// - Committer often just reflects git workflow operations (rebase, cherry-pick)
+/// - Security analysis focuses on "who wrote this" rather than "who pushed it"
+///
+/// Falls back to author name if email is empty.
+/// See docs/anomaly_signals.md "Actor Aggregation" for full rationale.
 fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
     if commit.author.email.is_empty() {
         Cow::Borrowed(commit.author.name.as_str())
     } else {
         Cow::Borrowed(aliases.canonical_email(&commit.author.email))
     }
+}
+
+/// Structure for aggregating actor statistics during scan.
+#[derive(Default)]
+pub struct ActorAggregation {
+    pub total_score: f64,
+    pub max_commit_score: f64,
+    pub suspicious_commit_count: u64,
+    pub signal_counts: HashMap<String, u64>,
+    /// Top commits: (score, sha, ts, signal_types)
+    pub top_commits: Vec<(f64, String, String, Vec<String>)>,
+}
+
+/// Result of scanning for suspicious commits, including actor aggregations.
+pub struct ScanResult {
+    pub suspicious: Vec<SuspiciousCommit>,
+    pub suspicious_count: u64,
+    pub actor_aggregations: HashMap<String, ActorAggregation>,
 }
 
 /// Scanner orchestrates commit analysis with baseline building and signal detection.
@@ -62,6 +88,7 @@ impl Scanner {
             count += 1;
             let actor_key = actor_key(commit, &self.aliases);
             self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
+            self.baselines.update_timestamps(actor_key.as_ref(), &commit.author_time);
             let stats = non_ignored_size_stats(commit);
             if stats.files_changed > 0 {
                 self.baselines
@@ -113,10 +140,12 @@ impl Scanner {
         until: Option<&str>,
         threshold: f64,
         top: usize,
-    ) -> anyhow::Result<(Vec<SuspiciousCommit>, u64)> {
+        actor_top_commits: usize,
+    ) -> anyhow::Result<ScanResult> {
         let mut suspicious = Vec::new();
         let mut suspicious_total = 0u64;
         let mut remaining_by_actor: HashMap<String, u64> = HashMap::new();
+        let mut actor_aggregations: HashMap<String, ActorAggregation> = HashMap::new();
 
         scan_git_log(repo, since, until, |commit| {
             let actor = actor_key(commit, &self.aliases);
@@ -130,8 +159,32 @@ impl Scanner {
             let (score, signals) = self.score_commit(commit, remaining_including);
             if score >= threshold {
                 suspicious_total += 1;
-                let entry = self.build_suspicious_commit(commit, score, signals);
+                let entry = self.build_suspicious_commit(commit, score, signals.clone());
                 insert_top_suspicious(&mut suspicious, entry, top);
+
+                // Aggregate by actor
+                let agg = actor_aggregations
+                    .entry(actor.to_string())
+                    .or_default();
+                agg.total_score += score;
+                if score > agg.max_commit_score {
+                    agg.max_commit_score = score;
+                }
+                agg.suspicious_commit_count += 1;
+
+                // Count signal types
+                let mut signal_types = Vec::new();
+                for signal in &signals {
+                    *agg.signal_counts.entry(signal.signal_type.clone()).or_insert(0) += 1;
+                    signal_types.push(signal.signal_type.clone());
+                }
+
+                // Track top commits for this actor
+                agg.top_commits.push((score, commit.sha.clone(), commit.author_time.clone(), signal_types));
+                if agg.top_commits.len() > actor_top_commits {
+                    agg.top_commits.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                    agg.top_commits.truncate(actor_top_commits);
+                }
             }
             if *remaining > 0 {
                 *remaining -= 1;
@@ -143,7 +196,11 @@ impl Scanner {
             b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal)
         });
 
-        Ok((suspicious, suspicious_total))
+        Ok(ScanResult {
+            suspicious,
+            suspicious_count: suspicious_total,
+            actor_aggregations,
+        })
     }
 
     /// Score a single commit against baselines using configured detectors.
@@ -156,7 +213,6 @@ impl Scanner {
 
         let ctx = CommitContext {
             commit,
-            actor_key: actor.as_ref(),
             aliases: &self.aliases,
             all_baselines: &self.baselines,
             ci_allowlist: &self.ci_allowlist,
@@ -205,6 +261,77 @@ impl Scanner {
                 message: commit.message.clone(),
             },
         }
+    }
+
+    /// Build actor profiles from aggregations, sorted by the specified ranking.
+    pub fn build_actor_profiles(
+        &self,
+        aggregations: HashMap<String, ActorAggregation>,
+        ranking: &str,
+    ) -> Vec<ActorProfile> {
+        let mut profiles: Vec<ActorProfile> = aggregations
+            .into_iter()
+            .map(|(canonical_email, mut agg)| {
+                // Sort top commits by score descending
+                agg.top_commits.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+                // Get total commits and timestamps from baseline
+                let (total_commits, first_seen, last_seen) = self.baselines
+                    .actor(&canonical_email)
+                    .map(|b| {
+                        (
+                            b.total_commits(),
+                            b.first_seen.clone().unwrap_or_default(),
+                            b.last_seen.clone().unwrap_or_default(),
+                        )
+                    })
+                    .unwrap_or((0, String::new(), String::new()));
+
+                // Get email aliases
+                let email_aliases = self.aliases.aliases_for(&canonical_email);
+
+                // Convert top commits to ActorCommitRef
+                let top_commits: Vec<ActorCommitRef> = agg.top_commits
+                    .into_iter()
+                    .map(|(score, sha, ts, signal_types)| ActorCommitRef {
+                        sha,
+                        score,
+                        ts,
+                        signal_types,
+                    })
+                    .collect();
+
+                ActorProfile {
+                    canonical_email,
+                    email_aliases,
+                    total_score: agg.total_score,
+                    max_commit_score: agg.max_commit_score,
+                    total_commits,
+                    suspicious_commit_count: agg.suspicious_commit_count,
+                    first_seen,
+                    last_seen,
+                    signal_counts: agg.signal_counts,
+                    top_commits,
+                }
+            })
+            .collect();
+
+        // Sort by the specified ranking
+        match ranking {
+            "max_commit_score" => {
+                profiles.sort_by(|a, b| {
+                    b.max_commit_score.partial_cmp(&a.max_commit_score).unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
+            _ => {
+                // Default: total_score
+                profiles.sort_by(|a, b| {
+                    b.total_score.partial_cmp(&a.total_score).unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
+        }
+
+        profiles
     }
 }
 

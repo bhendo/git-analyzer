@@ -3,6 +3,55 @@
 This document describes the anomaly signals implemented in the git-analyzer tool.
 **Keep this document updated when adding or modifying signals.**
 
+## Actor Aggregation
+
+The tool aggregates signals per **actor** and provides ranked actor profiles in the `actors` section of the JSON report. This answers "who should I investigate?" in addition to "which commits are suspicious?"
+
+### Author vs Committer Identity
+
+Git commits have two distinct identities:
+
+- **Author**: The person who originally wrote the code/changes. Set when the commit is first created.
+- **Committer**: The person who last applied the commit to the repository. Updated by operations like rebase, cherry-pick, or `git am`.
+
+**Actor aggregation uses the author email** as the actor key. This is intentional because:
+
+1. The author is who actually wrote the potentially suspicious code
+2. Committer often just reflects git workflow operations (rebasing, cherry-picking)
+3. Security analysis focuses on "who wrote this" rather than "who pushed it"
+
+Common scenarios where author ≠ committer:
+- Cherry-picking commits from another branch
+- Rebasing (committer becomes the rebaser)
+- Applying patches via `git am`
+- Maintainers committing contributors' pull requests
+
+The `author_committer_mismatch` signal separately tracks when these identities differ, which can indicate impersonation or unusual workflow.
+
+### Actor Profile Fields
+
+Each actor profile includes:
+
+| Field | Description |
+|-------|-------------|
+| `canonical_email` | Author email (after alias resolution) |
+| `email_aliases` | Other emails that map to this canonical email |
+| `total_score` | Sum of scores from all suspicious commits |
+| `max_commit_score` | Highest single commit score |
+| `total_commits` | Total commits by this actor in the scanned range |
+| `suspicious_commit_count` | Number of commits above threshold |
+| `first_seen` | Earliest commit timestamp (ISO 8601) |
+| `last_seen` | Latest commit timestamp (ISO 8601) |
+| `signal_counts` | Count of each signal type triggered |
+| `top_commits` | Top N suspicious commits with SHA, score, timestamp, signals |
+
+### CLI Flags
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--actor-top-commits` | 5 | Number of top suspicious commits per actor profile |
+| `--actor-ranking` | `total_score` | Ranking metric: `total_score` or `max_commit_score` |
+
 ## Implemented Signals
 
 ### size_outlier

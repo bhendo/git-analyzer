@@ -76,7 +76,8 @@ mod tests {
         let mut all_baselines = BaselineStats::default();
         // Bob has many commits
         for _ in 0..50 {
-            all_baselines.update("bob@example.com", 100, 50, 5, "2024-01-01T14:00:00Z");
+            all_baselines.update_size("bob@example.com", 100, 50, 5);
+            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
         let ci_allowlist = CIAllowlist::default();
         let sensitive_paths = SensitivePathConfig::new();
@@ -161,8 +162,10 @@ mod tests {
         // Base weight only: 1.0
         let mut all_baselines = BaselineStats::default();
         for _ in 0..10 {
-            all_baselines.update("alice@example.com", 100, 50, 5, "2024-01-01T14:00:00Z");
-            all_baselines.update("bob@example.com", 100, 50, 5, "2024-01-01T14:00:00Z");
+            all_baselines.update_size("alice@example.com", 100, 50, 5);
+            all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z");
+            all_baselines.update_size("bob@example.com", 100, 50, 5);
+            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
         let commit = make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "bob@example.com");
         let ctx = make_test_context(
@@ -183,9 +186,11 @@ mod tests {
         // Case 2: New author (≤1 commits), established committer
         // Base + 1.0 = 2.0
         let mut all_baselines = BaselineStats::default();
-        all_baselines.update("alice@example.com", 100, 50, 5, "2024-01-01T14:00:00Z"); // 1 commit
+        all_baselines.update_size("alice@example.com", 100, 50, 5);
+        all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
         for _ in 0..10 {
-            all_baselines.update("bob@example.com", 100, 50, 5, "2024-01-01T14:00:00Z");
+            all_baselines.update_size("bob@example.com", 100, 50, 5);
+            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
         let ctx = make_test_context(
             &commit,
@@ -204,8 +209,9 @@ mod tests {
         // Case 3: New author, unknown committer (0 commits)
         // Base + 1.0 + 0.5 = 2.5
         let mut all_baselines = BaselineStats::default();
-        all_baselines.update("alice@example.com", 100, 50, 5, "2024-01-01T14:00:00Z"); // 1 commit
-                                                                                        // bob has 0 commits
+        all_baselines.update_size("alice@example.com", 100, 50, 5);
+        all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
+        // bob has 0 commits
         let ctx = make_test_context(
             &commit,
             &aliases,

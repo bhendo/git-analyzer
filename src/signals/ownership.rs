@@ -217,7 +217,6 @@ mod tests {
         let sensitive_paths = SensitivePathConfig::new();
         let ctx = CommitContext {
             commit: &commit,
-            actor_key: "test@example.com",
             aliases: &aliases,
             all_baselines: &all_baselines,
             ci_allowlist: &ci_allowlist,
