@@ -74,3 +74,30 @@ See `docs/anomaly_signals.md` for the complete signal reference.
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
 - `merge_size_outlier` - Merge commits with unusual size characteristics
+
+### Signals Module Structure
+
+The signals code lives in `src/signals/` as a module directory (see ADR-007):
+
+**Core files:**
+- `src/signals/mod.rs` - SignalDetector trait, CommitContext struct, shared helpers, `default_detectors()` factory
+- `src/signals/test_helpers.rs` - Shared test utilities (make_commit, make_baseline, etc.)
+
+**Detector files (one per signal):**
+| Signal | File | Key Constants |
+|--------|------|---------------|
+| `size_outlier` | `src/signals/size_outlier.rs` | `MIN_SIZE_ZSCORE` |
+| `off_hours` | `src/signals/off_hours.rs` | `OFF_HOURS_RATIO`, `MIN_COMMITS_FOR_HOUR_SIGNAL` |
+| `author_committer_mismatch` | `src/signals/mismatch.rs` | (none) |
+| `first_time_large_change` | `src/signals/first_time.rs` | `MIN_FIRST_COMMIT_ZSCORE` |
+| `sensitive_path` | `src/signals/sensitive_path.rs` | (uses SensitivePathConfig) |
+| `file_ownership_anomaly` | `src/signals/ownership.rs` | `OWNERSHIP_DIR_DEPTH`, `UNFAMILIAR_THRESHOLD`, `MIN_COMMITS_FOR_OWNERSHIP` |
+| `author_committer_time_gap` | `src/signals/time_gap.rs` | `TIME_GAP_THRESHOLD_SECS` |
+| `binary_heavy` | `src/signals/binary_heavy.rs` | `BINARY_HEAVY_THRESHOLD`, `MIN_FILES_FOR_BINARY_SIGNAL` |
+| `merge_size_outlier` | `src/signals/merge_outlier.rs` | `MERGE_SIZE_WEIGHT_BONUS` |
+
+**Adding a new signal:**
+1. Create `src/signals/new_signal.rs` with detector struct + SignalDetector impl + tests
+2. Add `mod new_signal;` to `src/signals/mod.rs`
+3. Add `pub use new_signal::NewSignalDetector;` to re-exports
+4. Register in `default_detectors()` function

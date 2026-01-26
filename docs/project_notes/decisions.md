@@ -236,3 +236,38 @@ See `docs/project_notes/research.md` for full citations.
 - ✅ Raw z-scores still visible in signal value for analyst review
 - ❌ Extreme outliers (z=10 vs z=5) get same weight; differentiation only via value field
 - ❌ May reduce sensitivity to truly exceptional size anomalies (mitigated by value transparency)
+
+### ADR-007: Split signals.rs into Module Directory (2026-01-26)
+
+**Context:**
+
+- `signals.rs` grew to 1,947 lines (53% of codebase), with ~70% being tests
+- Large files increase token count when working with AI assistants
+- Finding specific detector code required scrolling through a massive file
+- Adding new signals meant editing one increasingly unwieldy file
+
+**Decision:**
+
+- Refactor `signals.rs` into a `signals/` module directory with one file per detector
+- Structure:
+  - `signals/mod.rs` - Shared types (CommitContext, SignalDetector trait), helper functions, re-exports
+  - `signals/test_helpers.rs` - Shared test utilities for all detector tests
+  - One file per detector: `size_outlier.rs`, `off_hours.rs`, `mismatch.rs`, `first_time.rs`, `sensitive_path.rs`, `ownership.rs`, `time_gap.rs`, `binary_heavy.rs`, `merge_outlier.rs`
+- Each detector file contains its struct, constants, SignalDetector impl, and tests
+- Re-export all public items from `mod.rs` to maintain existing import paths
+
+**Alternatives Considered:**
+
+- Keep single file, use editor folding -> Rejected: doesn't reduce token count for AI tools
+- Split only tests into separate files -> Rejected: still leaves large production code file
+- Create submodules by signal category (size-based, time-based, etc.) -> Rejected: over-grouping; one file per detector is clearer
+
+**Consequences:**
+
+- ✅ Largest file reduced from 1,947 to 349 lines (ownership.rs)
+- ✅ Each detector is self-contained and easy to find by filename
+- ✅ Reduced token count when working on individual signals
+- ✅ No API changes - existing imports continue to work
+- ✅ Adding new signals = create file + register in mod.rs
+- ❌ More files to navigate (11 vs 1)
+- ❌ Shared test helpers require import from `crate::signals::test_helpers`
