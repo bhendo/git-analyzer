@@ -10,7 +10,7 @@ use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary};
 use crate::sensitive_paths::SensitivePathConfig;
-use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats};
+use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats, extract_directory, OWNERSHIP_DIR_DEPTH};
 
 /// Get the canonical actor key for a commit.
 fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
@@ -72,6 +72,12 @@ impl Scanner {
             let has_sensitive = commit.files.iter().any(|f| self.sensitive_paths.matches(&f.path));
             if has_sensitive {
                 self.baselines.update_sensitive_touch(actor_key.as_ref());
+            }
+
+            // Track touched directories for ownership signal
+            for file in &commit.files {
+                let dir = extract_directory(&file.path, OWNERSHIP_DIR_DEPTH);
+                self.baselines.update_touched_directory(actor_key.as_ref(), &dir);
             }
 
             if self.first_commit_window > 0 {

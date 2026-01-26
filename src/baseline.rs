@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Default, Clone)]
 pub struct Welford {
@@ -50,6 +50,7 @@ pub struct ActorBaseline {
     pub size: SizeStats,
     pub hourly_histogram: [u64; 24],
     pub sensitive_path_touches: u64,
+    pub touched_directories: HashSet<String>,
 }
 
 impl ActorBaseline {
@@ -136,6 +137,18 @@ impl BaselineStats {
             .entry(actor.to_string())
             .or_insert_with(ActorBaseline::default);
         baseline.sensitive_path_touches += 1;
+    }
+
+    /// Track a directory that an actor has touched.
+    pub fn update_touched_directory(&mut self, actor: &str, dir: &str) {
+        if dir.is_empty() {
+            return;
+        }
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
+        baseline.touched_directories.insert(dir.to_string());
     }
 }
 

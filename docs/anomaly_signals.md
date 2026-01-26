@@ -66,21 +66,22 @@ Detects commits that modify security-sensitive files or directories.
 - **Notes**: Categories are ci_cd, credentials, build_script, dependency
 - **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; core Anomalicious factor
 
+### file_ownership_anomaly
+
+Detects when a contributor modifies files in directories they have never touched before.
+
+- **Trigger**: >50% of files in a commit are in unfamiliar directories (at depth 2, e.g., `src/auth/`)
+- **Requirements**: Actor must have ≥5 commits for signal to fire (establishes meaningful baseline)
+- **Weight**:
+  - Base: 1.0
+  - +1.0 if actor is within first-commit window (new contributor bonus)
+  - +0.5 if unfamiliar files include sensitive paths
+  - +0.5 if unfamiliar ratio > 80%
+  - Final range: 1.0 to 3.0
+- **Notes**: Root-level files are excluded from tracking; directories tracked at depth 2 (e.g., `src/auth`, `.github/workflows`)
+- **Research**: Core Anomalicious factor ("file history" / "proportion of ownership"); low-privilege contributor suddenly touching auth code is suspicious
+
 ## Planned Signals
-
-### Critical Priority
-
-#### file_ownership_anomaly (NEW)
-
-Detects when a contributor modifies files they have never touched before.
-
-- **Rationale**: A core Anomalicious factor ("file history"). Low-privilege contributor suddenly touching auth code is suspicious.
-- **Implementation**:
-  - Track per-actor file touch history (directories or file patterns to bound memory)
-  - Signal when commit touches files outside actor's historical areas
-  - Higher weight when combined with other signals (new contributor + unfamiliar files)
-- **Weight**: Base weight + multiplier if touching sensitive paths
-- **Research**: Anomalicious uses "proportion of ownership" as a key detection factor
 
 ### High Priority
 
@@ -176,6 +177,9 @@ These signals require expensive operations or external data:
 - `MIN_FIRST_COMMIT_ZSCORE`: 2.0 - Minimum z-score for first-time large change
 - `OFF_HOURS_RATIO`: 0.05 - Maximum ratio to consider "off hours"
 - `MIN_COMMITS_FOR_HOUR_SIGNAL`: 20 - Minimum commits before off_hours can fire
+- `OWNERSHIP_DIR_DEPTH`: 2 - Directory depth for file ownership tracking
+- `UNFAMILIAR_THRESHOLD`: 0.5 - Minimum unfamiliar ratio to trigger file_ownership_anomaly
+- `MIN_COMMITS_FOR_OWNERSHIP`: 5 - Minimum commits before file_ownership_anomaly can fire
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 
