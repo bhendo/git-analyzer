@@ -1,9 +1,9 @@
 //! Size outlier detection for commits with unusually large changes.
 
-use crate::baseline::{ActorBaseline, Welford};
+use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SizeMetrics};
 
 pub const MIN_SIZE_ZSCORE: f64 = 2.0;
 
@@ -13,43 +13,17 @@ pub struct SizeOutlierDetector;
 
 impl SignalDetector for SizeOutlierDetector {
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
-        let mut signals = Vec::new();
-
-        if let Some(signal) = check_size_outlier(
-            &baseline.size.additions,
-            ctx.non_ignored.additions as f64,
-            "additions",
-        ) {
-            signals.push(signal);
-        }
-
-        if let Some(signal) = check_size_outlier(
-            &baseline.size.deletions,
-            ctx.non_ignored.deletions as f64,
-            "deletions",
-        ) {
-            signals.push(signal);
-        }
-
-        if let Some(signal) = check_size_outlier(
-            &baseline.size.files_changed,
-            ctx.non_ignored.files_changed as f64,
-            "files_changed",
-        ) {
-            signals.push(signal);
-        }
-
-        signals
+        let metrics = SizeMetrics::from_non_ignored(&ctx.non_ignored);
+        metrics
+            .all_outliers(&baseline.size, MIN_SIZE_ZSCORE)
+            .into_iter()
+            .map(|(label, value, zscore)| Signal {
+                signal_type: "size_outlier".to_string(),
+                value: format!("{label}={value:.0} z={zscore:.2}"),
+                weight: zscore.min(3.0),
+            })
+            .collect()
     }
-}
-
-pub(crate) fn check_size_outlier(stats: &Welford, value: f64, label: &str) -> Option<Signal> {
-    let zscore = compute_zscore_if_outlier(stats, value, MIN_SIZE_ZSCORE)?;
-    Some(Signal {
-        signal_type: "size_outlier".to_string(),
-        value: format!("{label}={value:.0} z={zscore:.2}"),
-        weight: zscore.min(3.0),
-    })
 }
 
 #[cfg(test)]

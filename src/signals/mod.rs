@@ -19,7 +19,7 @@ pub(crate) mod test_helpers;
 
 use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
-use crate::baseline::{ActorBaseline, BaselineStats, Welford};
+use crate::baseline::{ActorBaseline, BaselineStats, SizeStats, Welford};
 use crate::git_log::GitCommit;
 use crate::report::Signal;
 use crate::sensitive_paths::SensitivePathConfig;
@@ -61,6 +61,54 @@ pub struct NonIgnoredStats {
     pub additions: u64,
     pub deletions: u64,
     pub files_changed: u64,
+}
+
+/// Grouping of size metrics for outlier checking.
+#[derive(Debug, Clone, Copy)]
+pub struct SizeMetrics {
+    pub additions: f64,
+    pub deletions: f64,
+    pub files_changed: f64,
+}
+
+impl SizeMetrics {
+    /// Create SizeMetrics from NonIgnoredStats (handles u64 -> f64 conversion).
+    pub fn from_non_ignored(stats: &NonIgnoredStats) -> Self {
+        Self {
+            additions: stats.additions as f64,
+            deletions: stats.deletions as f64,
+            files_changed: stats.files_changed as f64,
+        }
+    }
+
+    /// Check if any metric is an outlier. Returns max z-score if any.
+    pub fn any_outlier(&self, baseline: &SizeStats, threshold: f64) -> Option<f64> {
+        let zscores = [
+            compute_zscore_if_outlier(&baseline.additions, self.additions, threshold),
+            compute_zscore_if_outlier(&baseline.deletions, self.deletions, threshold),
+            compute_zscore_if_outlier(&baseline.files_changed, self.files_changed, threshold),
+        ];
+        zscores.into_iter().flatten().reduce(f64::max)
+    }
+
+    /// Return all outlier details: (label, value, zscore) for each metric that exceeds threshold.
+    pub fn all_outliers(
+        &self,
+        baseline: &SizeStats,
+        threshold: f64,
+    ) -> Vec<(&'static str, f64, f64)> {
+        let checks = [
+            ("additions", self.additions, &baseline.additions),
+            ("deletions", self.deletions, &baseline.deletions),
+            ("files_changed", self.files_changed, &baseline.files_changed),
+        ];
+        checks
+            .into_iter()
+            .filter_map(|(label, value, stats)| {
+                compute_zscore_if_outlier(stats, value, threshold).map(|z| (label, value, z))
+            })
+            .collect()
+    }
 }
 
 /// Context provided to signal detectors for each commit.

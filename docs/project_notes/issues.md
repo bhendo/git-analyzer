@@ -16,22 +16,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### ISSUE-006: Add SizeMetrics Struct for Grouped Size Checks
-
-- **Status**: Planned
-- **Priority**: Medium
-- **Description**: Create a SizeMetrics struct to encapsulate the common pattern of checking additions/deletions/files_changed as a group
-- **Rationale**: Multiple detectors check all three size metrics in sequence with identical patterns
-- **Implementation Details**:
-  - Add `SizeMetrics { additions: f64, deletions: f64, files_changed: f64 }` struct
-  - Add `SizeMetrics::from_non_ignored(stats: &NonIgnoredStats) -> Self` constructor
-  - Add `SizeMetrics::any_outlier(&self, baseline: &SizeStats, threshold: f64) -> Option<f64>` method
-  - Add `SizeMetrics::all_outliers(&self, baseline: &SizeStats, threshold: f64) -> Vec<(String, f64, f64)>` for detailed results
-  - Refactor `SizeOutlierDetector`, `MergeSizeOutlierDetector`, and `is_large_commit()` to use SizeMetrics
-- **Impact**: Cleaner detector code, easier to add new size-based signals
-- **Files Affected**: `src/signals/mod.rs`, `src/signals/size_outlier.rs`, `src/signals/merge_outlier.rs`, `src/signals/message_anomaly.rs`
-- **Depends On**: ISSUE-003
-
 ### ISSUE-007: Consider Replacing Custom Timestamp Parsing with Chrono
 
 - **Status**: Planned
@@ -154,6 +138,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-006: Add SizeMetrics Struct for Grouped Size Checks
+
+- **Status**: Completed
+- **Description**: Created SizeMetrics struct to encapsulate the common pattern of checking additions/deletions/files_changed as a group
+- **URL**: N/A
+- **Notes**:
+  - Added `SizeMetrics` struct to `src/signals/mod.rs` with `from_non_ignored()`, `any_outlier()`, `all_outliers()` methods
+  - Refactored `SizeOutlierDetector` to use `SizeMetrics::all_outliers()` (removed `check_size_outlier()` helper)
+  - Refactored `MergeSizeOutlierDetector` to use `SizeMetrics::all_outliers()` (removed `check_merge_size_outlier()` helper)
+  - Simplified `is_large_commit()` in `message_anomaly.rs` to use `SizeMetrics::any_outlier()`
+  - Net code change: 84 additions, 92 deletions (-8 lines)
+  - All 78 tests pass, no new clippy warnings
 
 ### 2026-01-26 - ISSUE-005: Extract File Stat Distribution Helper
 

@@ -1,10 +1,10 @@
 //! Merge size outlier detection for unusually large merge commits.
 
-use crate::baseline::{ActorBaseline, Welford};
+use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
 use super::size_outlier::MIN_SIZE_ZSCORE;
-use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SizeMetrics};
 
 pub const MERGE_SIZE_WEIGHT_BONUS: f64 = 0.5; // Bonus weight for size outliers in merge commits
 
@@ -19,37 +19,26 @@ impl SignalDetector for MergeSizeOutlierDetector {
             return vec![];
         }
 
-        // Check each size metric for outliers
-        let mut outlier_details = Vec::new();
-        let mut max_zscore = 0.0f64;
+        let metrics = SizeMetrics::from_non_ignored(&ctx.non_ignored);
+        let outliers = metrics.all_outliers(&baseline.size, MIN_SIZE_ZSCORE);
 
-        if let Some((zscore, value)) = check_merge_size_outlier(
-            &baseline.size.additions,
-            ctx.non_ignored.additions as f64,
-        ) {
-            outlier_details.push(format!("additions={value:.0}"));
-            max_zscore = max_zscore.max(zscore);
-        }
-
-        if let Some((zscore, value)) = check_merge_size_outlier(
-            &baseline.size.deletions,
-            ctx.non_ignored.deletions as f64,
-        ) {
-            outlier_details.push(format!("deletions={value:.0}"));
-            max_zscore = max_zscore.max(zscore);
-        }
-
-        if let Some((zscore, value)) = check_merge_size_outlier(
-            &baseline.size.files_changed,
-            ctx.non_ignored.files_changed as f64,
-        ) {
-            outlier_details.push(format!("files={value:.0}"));
-            max_zscore = max_zscore.max(zscore);
-        }
-
-        if outlier_details.is_empty() {
+        if outliers.is_empty() {
             return vec![];
         }
+
+        let max_zscore = outliers.iter().map(|(_, _, z)| *z).fold(0.0, f64::max);
+        let outlier_details: Vec<_> = outliers
+            .iter()
+            .map(|(label, value, _)| {
+                // Use "files" instead of "files_changed" for consistency with original output
+                let display_label = if *label == "files_changed" {
+                    "files"
+                } else {
+                    label
+                };
+                format!("{}={:.0}", display_label, value)
+            })
+            .collect();
 
         // Weight is the max z-score plus a bonus for being a merge
         let weight = (max_zscore + MERGE_SIZE_WEIGHT_BONUS).min(3.0);
@@ -66,11 +55,6 @@ impl SignalDetector for MergeSizeOutlierDetector {
             weight,
         }]
     }
-}
-
-fn check_merge_size_outlier(stats: &Welford, value: f64) -> Option<(f64, f64)> {
-    let zscore = compute_zscore_if_outlier(stats, value, MIN_SIZE_ZSCORE)?;
-    Some((zscore, value))
 }
 
 #[cfg(test)]

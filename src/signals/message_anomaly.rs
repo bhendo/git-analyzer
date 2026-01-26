@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{compute_zscore_if_outlier, CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SizeMetrics};
 
 /// Minimum message length (chars) below which a message is considered "short".
 pub const MIN_MESSAGE_LENGTH: usize = 10;
@@ -98,23 +98,9 @@ fn is_generic_message(msg_lower: &str) -> bool {
 
 /// Check if the commit is considered "large" based on size metrics.
 fn is_large_commit(ctx: &CommitContext, baseline: &ActorBaseline) -> bool {
-    compute_zscore_if_outlier(
-        &baseline.size.additions,
-        ctx.non_ignored.additions as f64,
-        GENERIC_LARGE_COMMIT_ZSCORE,
-    )
-    .is_some()
-        || compute_zscore_if_outlier(
-            &baseline.size.deletions,
-            ctx.non_ignored.deletions as f64,
-            GENERIC_LARGE_COMMIT_ZSCORE,
-        )
-        .is_some()
-        || compute_zscore_if_outlier(
-            &baseline.size.files_changed,
-            ctx.non_ignored.files_changed as f64,
-            GENERIC_LARGE_COMMIT_ZSCORE,
-        )
+    let metrics = SizeMetrics::from_non_ignored(&ctx.non_ignored);
+    metrics
+        .any_outlier(&baseline.size, GENERIC_LARGE_COMMIT_ZSCORE)
         .is_some()
 }
 
