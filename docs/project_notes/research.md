@@ -52,7 +52,7 @@ Based on research:
 ### Research Sources
 
 **Academic:**
-- Anomalicious (ICSE 2021): https://www.microsoft.com/en-us/research/publication/anomalicious-automated-detection-of-anomalous-and-potentially-malicious-commits-on-github/
+- Anomalicious (ICSE 2021): https://arxiv.org/pdf/2103.03846
 - SoK Supply Chain Taxonomy: https://oaklandsok.github.io/papers/ladisa2023.pdf
 - NSF Attribution Research: https://par.nsf.gov/biblio/10608680
 
