@@ -17,6 +17,7 @@ pub struct ScanConfig {
     pub until: Option<String>,
     pub top: usize,
     pub threshold: f64,
+    pub first_commit_window: usize,
     pub aliases: Option<String>,
     pub output: Option<String>,
 }

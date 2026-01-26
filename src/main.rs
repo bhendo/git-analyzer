@@ -45,6 +45,9 @@ struct ScanArgs {
     /// Minimum score required to include a commit in the report.
     #[arg(long, default_value_t = 3.0)]
     threshold: f64,
+    /// Number of earliest commits per actor to treat as "first-time" activity.
+    #[arg(long, default_value_t = 3)]
+    first_commit_window: usize,
     /// Path to a newline-delimited alias file mapping identities.
     #[arg(long)]
     aliases: Option<String>,
@@ -74,7 +77,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     if let Some(path) = args.ci_allowlist.as_deref() {
         ci_allowlist.extend_from_path(path)?;
     }
-    let mut scanner = Scanner::new(aliases, ci_allowlist);
+    let mut scanner = Scanner::new(aliases, ci_allowlist, args.first_commit_window);
 
     // Build baselines (first pass)
     let scanned_commits = scanner.build_baselines(
@@ -97,6 +100,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         until: args.until.clone(),
         top: args.top,
         threshold: args.threshold,
+        first_commit_window: args.first_commit_window,
         aliases: args.aliases.clone(),
         output: args.output.clone(),
     };

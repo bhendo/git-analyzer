@@ -5,8 +5,24 @@ use crate::git_log::GitCommit;
 use crate::report::Signal;
 
 pub const MIN_SIZE_ZSCORE: f64 = 2.0;
+pub const MIN_FIRST_COMMIT_ZSCORE: f64 = 2.0;
 pub const OFF_HOURS_RATIO: f64 = 0.05;
 pub const MIN_COMMITS_FOR_HOUR_SIGNAL: u64 = 20;
+
+const PACKAGE_MANAGER_IGNORES: [&str; 12] = [
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "Cargo.lock",
+    "Pipfile.lock",
+    "poetry.lock",
+    "Gemfile.lock",
+    "composer.lock",
+    "go.sum",
+    "packages.lock.json",
+    "packages-lock.json",
+];
 
 /// Context provided to signal detectors for each commit.
 pub struct CommitContext<'a> {
@@ -15,6 +31,8 @@ pub struct CommitContext<'a> {
     pub aliases: &'a AliasMap,
     pub all_baselines: &'a BaselineStats,
     pub ci_allowlist: &'a CIAllowlist,
+    pub first_commit_window: usize,
+    pub actor_commits_remaining: u64,
 }
 
 /// Trait for implementing anomaly signal detectors.
@@ -34,10 +52,12 @@ impl SignalDetector for SizeOutlierDetector {
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         let mut signals = Vec::new();
+        let (additions, deletions, files_changed, _ignored_changes) =
+            non_ignored_size_stats(ctx.commit);
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.additions,
-            ctx.commit.additions as f64,
+            additions as f64,
             "additions",
         ) {
             signals.push(signal);
@@ -45,7 +65,7 @@ impl SignalDetector for SizeOutlierDetector {
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.deletions,
-            ctx.commit.deletions as f64,
+            deletions as f64,
             "deletions",
         ) {
             signals.push(signal);
@@ -53,7 +73,7 @@ impl SignalDetector for SizeOutlierDetector {
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.files_changed,
-            ctx.commit.files.len() as f64,
+            files_changed as f64,
             "files_changed",
         ) {
             signals.push(signal);
@@ -172,12 +192,95 @@ impl SignalDetector for AuthorCommitterMismatchDetector {
     }
 }
 
+/// Detects unusually large changes made within an actor's first N commits.
+pub struct FirstTimeLargeChangeDetector;
+
+impl SignalDetector for FirstTimeLargeChangeDetector {
+    fn name(&self) -> &'static str {
+        "first_time_large_change"
+    }
+
+    fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
+        if ctx.first_commit_window == 0 {
+            return vec![];
+        }
+        if ctx.actor_commits_remaining == 0 {
+            return vec![];
+        }
+        if ctx.actor_commits_remaining > ctx.first_commit_window as u64 {
+            return vec![];
+        }
+
+        let (additions, deletions, _files_changed, ignored_changes) =
+            non_ignored_size_stats(ctx.commit);
+        let non_ignored_changes = additions + deletions;
+        if non_ignored_changes == 0 {
+            return vec![];
+        }
+
+        let total_changes = non_ignored_changes as f64;
+        let stats = ctx.all_baselines.first_commit_changes();
+        let stddev = stats.stddev().unwrap_or(0.0);
+        if stddev <= 0.0 {
+            return vec![];
+        }
+        let mean = stats.mean();
+        if total_changes <= mean {
+            return vec![];
+        }
+        let zscore = (total_changes - mean) / stddev;
+        if zscore < MIN_FIRST_COMMIT_ZSCORE {
+            return vec![];
+        }
+
+        vec![Signal {
+            signal_type: "first_time_large_change".to_string(),
+            value: format!(
+                "total_changes={total_changes:.0} ignored_changes={ignored_changes} z={zscore:.2} remaining={} window={}",
+                ctx.actor_commits_remaining,
+                ctx.first_commit_window
+            ),
+            weight: zscore,
+        }]
+    }
+}
+
+pub(crate) fn non_ignored_size_stats(commit: &GitCommit) -> (u64, u64, u64, u64) {
+    let mut additions = 0u64;
+    let mut deletions = 0u64;
+    let mut files_changed = 0u64;
+    let mut ignored_changes = 0u64;
+
+    for file in &commit.files {
+        let file_additions = file.additions.unwrap_or(0);
+        let file_deletions = file.deletions.unwrap_or(0);
+        if file_is_ignored(&file.path) {
+            ignored_changes = ignored_changes.saturating_add(file_additions);
+            ignored_changes = ignored_changes.saturating_add(file_deletions);
+        } else {
+            additions = additions.saturating_add(file_additions);
+            deletions = deletions.saturating_add(file_deletions);
+            files_changed = files_changed.saturating_add(1);
+        }
+    }
+
+    (additions, deletions, files_changed, ignored_changes)
+}
+
+fn file_is_ignored(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    PACKAGE_MANAGER_IGNORES
+        .iter()
+        .any(|ignored| name.eq_ignore_ascii_case(ignored))
+}
+
 /// Returns the default set of signal detectors.
 pub fn default_detectors() -> Vec<Box<dyn SignalDetector>> {
     vec![
         Box::new(SizeOutlierDetector),
         Box::new(OffHoursDetector),
         Box::new(AuthorCommitterMismatchDetector),
+        Box::new(FirstTimeLargeChangeDetector),
     ]
 }
 
@@ -218,6 +321,22 @@ mod tests {
         author_email: &str,
         committer_email: &str,
     ) -> GitCommit {
+        let mut file_stats = Vec::new();
+        if files > 0 {
+            let base_add = additions / files as u64;
+            let mut rem_add = additions % files as u64;
+            let base_del = deletions / files as u64;
+            let mut rem_del = deletions % files as u64;
+            for i in 0..files {
+                let add = base_add + if rem_add > 0 { rem_add -= 1; 1 } else { 0 };
+                let del = base_del + if rem_del > 0 { rem_del -= 1; 1 } else { 0 };
+                file_stats.push(GitFileStat {
+                    additions: Some(add),
+                    deletions: Some(del),
+                    path: format!("file{}.rs", i),
+                });
+            }
+        }
         GitCommit {
             sha: "abc123".to_string(),
             author: GitPerson { name: "Author".to_string(), email: author_email.to_string() },
@@ -226,11 +345,7 @@ mod tests {
             committer_time: format!("2024-01-01T{:02}:00:00Z", hour),
             parents: vec![],
             message: "test commit".to_string(),
-            files: (0..files).map(|i| GitFileStat {
-                additions: Some(1),
-                deletions: Some(1),
-                path: format!("file{}.rs", i),
-            }).collect(),
+            files: file_stats,
             additions,
             deletions,
         }
@@ -248,6 +363,8 @@ mod tests {
             aliases,
             all_baselines,
             ci_allowlist,
+            first_commit_window: 0,
+            actor_commits_remaining: 0,
         }
     }
 
@@ -400,5 +517,140 @@ mod tests {
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 2.5).abs() < 0.01, "New author + unknown committer should have weight 2.5");
+    }
+
+    #[test]
+    fn first_time_large_change_detects_outlier() {
+        let baseline = make_baseline_with_commits(30, 14);
+        let commit = make_commit(2000, 500, 5, 14);
+        let aliases = AliasMap::default();
+        let mut all_baselines = BaselineStats::default();
+        for value in [10u64, 12, 14, 16, 18, 20] {
+            all_baselines.update_first_commit_changes(value);
+        }
+        let ci_allowlist = CIAllowlist::default();
+        let ctx = CommitContext {
+            commit: &commit,
+            actor_key: "test",
+            aliases: &aliases,
+            all_baselines: &all_baselines,
+            ci_allowlist: &ci_allowlist,
+            first_commit_window: 3,
+            actor_commits_remaining: 2,
+        };
+
+        let detector = FirstTimeLargeChangeDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert_eq!(signals.len(), 1);
+        let signal = &signals[0];
+        assert_eq!(signal.signal_type, "first_time_large_change");
+        assert!(signal.value.contains("total_changes=2500"));
+    }
+
+    #[test]
+    fn first_time_large_change_ignores_non_first_commits() {
+        let baseline = make_baseline_with_commits(30, 14);
+        let commit = make_commit(2000, 500, 5, 14);
+        let aliases = AliasMap::default();
+        let mut all_baselines = BaselineStats::default();
+        for value in [10u64, 12, 14, 16, 18, 20] {
+            all_baselines.update_first_commit_changes(value);
+        }
+        let ci_allowlist = CIAllowlist::default();
+        let ctx = CommitContext {
+            commit: &commit,
+            actor_key: "test",
+            aliases: &aliases,
+            all_baselines: &all_baselines,
+            ci_allowlist: &ci_allowlist,
+            first_commit_window: 3,
+            actor_commits_remaining: 10,
+        };
+
+        let detector = FirstTimeLargeChangeDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert!(signals.is_empty());
+    }
+
+    #[test]
+    fn first_time_large_change_ignores_package_manager_only_changes() {
+        let baseline = make_baseline_with_commits(30, 14);
+        let mut commit = make_commit(2000, 500, 2, 14);
+        commit.files = vec![
+            GitFileStat {
+                additions: Some(10),
+                deletions: Some(2),
+                path: "package-lock.json".to_string(),
+            },
+            GitFileStat {
+                additions: Some(3),
+                deletions: Some(1),
+                path: "Cargo.lock".to_string(),
+            },
+        ];
+        commit.additions = 13;
+        commit.deletions = 3;
+        let aliases = AliasMap::default();
+        let mut all_baselines = BaselineStats::default();
+        for value in [10u64, 12, 14, 16, 18, 20] {
+            all_baselines.update_first_commit_changes(value);
+        }
+        let ci_allowlist = CIAllowlist::default();
+        let ctx = CommitContext {
+            commit: &commit,
+            actor_key: "test",
+            aliases: &aliases,
+            all_baselines: &all_baselines,
+            ci_allowlist: &ci_allowlist,
+            first_commit_window: 3,
+            actor_commits_remaining: 1,
+        };
+
+        let detector = FirstTimeLargeChangeDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert!(signals.is_empty());
+    }
+
+    #[test]
+    fn first_time_large_change_allows_non_ignored_files() {
+        let baseline = make_baseline_with_commits(30, 14);
+        let mut commit = make_commit(2000, 500, 2, 14);
+        commit.files = vec![
+            GitFileStat {
+                additions: Some(10),
+                deletions: Some(2),
+                path: "package-lock.json".to_string(),
+            },
+            GitFileStat {
+                additions: Some(300),
+                deletions: Some(100),
+                path: "src/lib.rs".to_string(),
+            },
+        ];
+        commit.additions = 310;
+        commit.deletions = 102;
+        let aliases = AliasMap::default();
+        let mut all_baselines = BaselineStats::default();
+        for value in [10u64, 12, 14, 16, 18, 20] {
+            all_baselines.update_first_commit_changes(value);
+        }
+        let ci_allowlist = CIAllowlist::default();
+        let ctx = CommitContext {
+            commit: &commit,
+            actor_key: "test",
+            aliases: &aliases,
+            all_baselines: &all_baselines,
+            ci_allowlist: &ci_allowlist,
+            first_commit_window: 3,
+            actor_commits_remaining: 1,
+        };
+
+        let detector = FirstTimeLargeChangeDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert_eq!(signals.len(), 1);
     }
 }

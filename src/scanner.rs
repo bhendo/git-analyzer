@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::{HashMap, VecDeque};
 use std::io::BufReader;
 
 use anyhow::{Context, bail};
@@ -8,7 +9,7 @@ use crate::allowlist::CIAllowlist;
 use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary};
-use crate::signals::{SignalDetector, CommitContext, default_detectors};
+use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats};
 
 /// Get the canonical actor key for a commit.
 fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
@@ -24,16 +25,18 @@ pub struct Scanner {
     pub baselines: BaselineStats,
     pub aliases: AliasMap,
     pub ci_allowlist: CIAllowlist,
+    pub first_commit_window: usize,
     detectors: Vec<Box<dyn SignalDetector>>,
 }
 
 impl Scanner {
     /// Create a new Scanner with the given alias map, CI allowlist, and default detectors.
-    pub fn new(aliases: AliasMap, ci_allowlist: CIAllowlist) -> Self {
+    pub fn new(aliases: AliasMap, ci_allowlist: CIAllowlist, first_commit_window: usize) -> Self {
         Self {
             baselines: BaselineStats::default(),
             aliases,
             ci_allowlist,
+            first_commit_window,
             detectors: default_detectors(),
         }
     }
@@ -46,18 +49,39 @@ impl Scanner {
         until: Option<&str>,
     ) -> anyhow::Result<u64> {
         let mut count = 0u64;
+        let mut first_commit_buffers: HashMap<String, VecDeque<u64>> = HashMap::new();
         scan_git_log(repo, since, until, |commit| {
             count += 1;
             let actor_key = actor_key(commit, &self.aliases);
-            self.baselines.update(
-                actor_key.as_ref(),
-                commit.additions,
-                commit.deletions,
-                commit.files.len() as u64,
-                &commit.author_time,
-            );
+            self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
+            let (additions, deletions, files_changed, _ignored_changes) =
+                non_ignored_size_stats(commit);
+            if files_changed > 0 {
+                self.baselines
+                    .update_size(actor_key.as_ref(), additions, deletions, files_changed);
+            }
+            if self.first_commit_window > 0 {
+                let non_ignored_changes = additions + deletions;
+                if non_ignored_changes == 0 {
+                    return Ok(());
+                }
+                let buffer = first_commit_buffers
+                    .entry(actor_key.into_owned())
+                    .or_insert_with(VecDeque::new);
+                buffer.push_back(non_ignored_changes);
+                if buffer.len() > self.first_commit_window {
+                    buffer.pop_front();
+                }
+            }
             Ok(())
         })?;
+        if self.first_commit_window > 0 {
+            for (_, buffer) in first_commit_buffers {
+                for total_changes in buffer {
+                    self.baselines.update_first_commit_changes(total_changes);
+                }
+            }
+        }
         Ok(count)
     }
 
@@ -72,13 +96,25 @@ impl Scanner {
     ) -> anyhow::Result<(Vec<SuspiciousCommit>, u64)> {
         let mut suspicious = Vec::new();
         let mut suspicious_total = 0u64;
+        let mut remaining_by_actor: HashMap<String, u64> = HashMap::new();
 
         scan_git_log(repo, since, until, |commit| {
-            let (score, signals) = self.score_commit(commit);
+            let actor = actor_key(commit, &self.aliases);
+            let remaining = remaining_by_actor.entry(actor.to_string()).or_insert_with(|| {
+                self.baselines
+                    .actor(actor.as_ref())
+                    .map(|baseline| baseline.total_commits())
+                    .unwrap_or(0)
+            });
+            let remaining_including = *remaining;
+            let (score, signals) = self.score_commit(commit, remaining_including);
             if score >= threshold {
                 suspicious_total += 1;
                 let entry = self.build_suspicious_commit(commit, score, signals);
                 insert_top_suspicious(&mut suspicious, entry, top);
+            }
+            if *remaining > 0 {
+                *remaining -= 1;
             }
             Ok(())
         })?;
@@ -91,7 +127,7 @@ impl Scanner {
     }
 
     /// Score a single commit against baselines using configured detectors.
-    pub fn score_commit(&self, commit: &GitCommit) -> (f64, Vec<Signal>) {
+    pub fn score_commit(&self, commit: &GitCommit, actor_commits_remaining: u64) -> (f64, Vec<Signal>) {
         let actor = actor_key(commit, &self.aliases);
         let baseline = match self.baselines.actor(actor.as_ref()) {
             Some(value) => value,
@@ -104,6 +140,8 @@ impl Scanner {
             aliases: &self.aliases,
             all_baselines: &self.baselines,
             ci_allowlist: &self.ci_allowlist,
+            first_commit_window: self.first_commit_window,
+            actor_commits_remaining,
         };
 
         let mut signals = Vec::new();

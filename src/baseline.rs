@@ -60,16 +60,16 @@ impl ActorBaseline {
 #[derive(Debug, Default)]
 pub struct BaselineStats {
     actors: HashMap<String, ActorBaseline>,
+    first_commit_changes: Welford,
 }
 
 impl BaselineStats {
-    pub fn update(
+    pub fn update_size(
         &mut self,
         actor: &str,
         additions: u64,
         deletions: u64,
         files_changed: u64,
-        author_time: &str,
     ) {
         let baseline = self
             .actors
@@ -78,13 +78,40 @@ impl BaselineStats {
         baseline.size.additions.update(additions as f64);
         baseline.size.deletions.update(deletions as f64);
         baseline.size.files_changed.update(files_changed as f64);
+    }
+
+    pub fn update_time(&mut self, actor: &str, author_time: &str) {
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
         if let Some(hour) = parse_hour(author_time) {
             baseline.hourly_histogram[hour] += 1;
         }
     }
 
+    pub fn update(
+        &mut self,
+        actor: &str,
+        additions: u64,
+        deletions: u64,
+        files_changed: u64,
+        author_time: &str,
+    ) {
+        self.update_size(actor, additions, deletions, files_changed);
+        self.update_time(actor, author_time);
+    }
+
     pub fn actor(&self, actor: &str) -> Option<&ActorBaseline> {
         self.actors.get(actor)
+    }
+
+    pub fn update_first_commit_changes(&mut self, total_changes: u64) {
+        self.first_commit_changes.update(total_changes as f64);
+    }
+
+    pub fn first_commit_changes(&self) -> &Welford {
+        &self.first_commit_changes
     }
 
     #[allow(dead_code)]

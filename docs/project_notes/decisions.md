@@ -161,3 +161,31 @@ Each decision should include:
 - ✅ `report.rs` provides natural home for actor aggregation structs
 - ❌ Initial refactoring effort before new features
 - ❌ Slight indirection cost (trait dispatch), negligible for this workload
+
+### ADR-005: Exclude Package Manager Lockfile Churn from Size-Based Signals (2026-01-23)
+
+**Context:**
+
+- Size-based signals were over-triggering on dependency lockfile updates
+- Lockfile changes are common and often large even for legitimate work
+- We want early-commit and size anomaly signals to focus on substantive code changes
+
+**Decision:**
+
+- For all size-based signals and baselines, subtract changes to common package manager lockfiles
+- Treat commits with only lockfile changes as non-signal for size-based detections
+- Keep lockfile changes in the overall commit summary for reporting
+
+**Alternatives Considered:**
+
+- Ignore lockfiles only for the first-time large change signal -> Rejected: inconsistent signal behavior
+- Ignore only when lockfiles are the sole files changed -> Rejected: still over-weights mixed commits
+- Keep raw totals and adjust thresholds -> Rejected: brittle and repo-specific
+
+**Consequences:**
+
+- ✅ Fewer false positives from dependency updates
+- ✅ Consistent behavior across size-based signals
+- ✅ Maintains visibility into lockfile changes via commit summaries
+- ❌ Size-based baselines exclude some real change volume
+- ❌ May under-weight commits dominated by lockfile churn plus small code changes
