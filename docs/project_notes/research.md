@@ -8,13 +8,15 @@ This file documents research findings relevant to the git-analyzer project for r
 
 The most relevant academic work is **Anomalicious** (Microsoft Research, ICSE 2021), which provides a validated framework for detecting malicious commits using 5 factors:
 
-1. **Outlier change properties** - We cover this with `size_outlier`
-2. **Sensitive files** - Planned as `sensitive_path` (SIG-003) - CRITICAL PRIORITY
-3. **File history/ownership** - Added as `file_ownership_anomaly` - CRITICAL PRIORITY
+1. **Outlier change properties** - ✅ Implemented as `size_outlier`
+2. **Sensitive files** - ✅ Implemented as `sensitive_path`
+3. **File history/ownership** - ✅ Implemented as `file_ownership_anomaly`
 4. **Pull request context** - Out of scope (git-only tool)
-5. **Contributor trust** - We cover this with `first_time_large_change` and `author_committer_mismatch`
+5. **Contributor trust** - ✅ Implemented as `first_time_large_change` and `author_committer_mismatch`
 
 **Results**: Anomalicious identified 53.33% of malicious commits while flagging <1% of commits in most repos.
+
+**Coverage**: We now implement 4 of 5 Anomalicious factors (all except PR context which requires GitHub API).
 
 ### Key Finding: Attack Patterns
 
@@ -38,13 +40,13 @@ This validates our focus on `author_committer_mismatch` and contributor trust si
 
 Based on research:
 
-| Priority | Signal | Research Support |
-|----------|--------|------------------|
-| Critical | `sensitive_path` | Core Anomalicious factor; #1 attack vector |
-| Critical | `file_ownership_anomaly` | Core Anomalicious factor |
-| High | `author_committer_time_gap` | Timestamp forensics |
-| High | `binary_heavy` | Payload hiding |
-| Medium | `message_anomaly` | Lower signal-to-noise |
+| Priority | Signal | Status | Research Support |
+|----------|--------|--------|------------------|
+| Critical | `sensitive_path` | ✅ Implemented | Core Anomalicious factor; #1 attack vector |
+| Critical | `file_ownership_anomaly` | ✅ Implemented | Core Anomalicious factor |
+| High | `author_committer_time_gap` | ✅ Implemented | Timestamp forensics |
+| High | `binary_heavy` | Planned | Payload hiding |
+| Medium | `message_anomaly` | Planned | Lower signal-to-noise |
 
 ### Research Sources
 

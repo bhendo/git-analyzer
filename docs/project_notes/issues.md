@@ -88,6 +88,27 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Tracks per-actor sensitive touch rate for rarity bonus calculation
   - 4 new unit tests + 7 sensitive_paths module tests
 
+### 2026-01-26 - SIG-007: File Ownership Anomaly Signal
+
+- **Status**: Completed
+- **Description**: Detect when a contributor modifies files in directories they have never touched before
+- **URL**: N/A
+- **Notes**:
+  - Tracks per-actor directory history at depth 2 (e.g., `src/auth/`)
+  - Triggers when >50% of files in commit are in unfamiliar directories
+  - Weight range 1.0-3.0 based on new contributor status, sensitive paths, unfamiliar ratio
+  - Requires ≥5 commits to establish meaningful baseline
+
+### 2026-01-26 - SIG-008: Author/Committer Time Gap Signal
+
+- **Status**: Completed
+- **Description**: Detect large delta between author_time and committer_time
+- **URL**: N/A
+- **Notes**:
+  - Triggers when gap exceeds 7 days
+  - Weight formula: `1.0 + 0.5 * log2(gap_days / 7)`, capped at 3.0
+  - Useful for detecting rebased malicious commits or timestamp manipulation
+
 ## Tips
 
 - Keep descriptions brief (1-2 lines max)
@@ -116,23 +137,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 ### SIG-003: Sensitive Path Touches
 
 - **Status**: Completed (2026-01-26)
-- **Priority**: Critical (Research-validated)
-- **Description**: Detect commits that modify security-sensitive files or directories
+- **Notes**: See completed work entry above
+
+### SIG-008: Author/Committer Time Gap
+
+- **Status**: Completed (2026-01-26)
 - **Notes**: See completed work entry above
 
 ### SIG-007: File Ownership Anomaly
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-26)
 - **Priority**: Critical (Research-validated)
 - **Description**: Detect when a contributor modifies files they have never touched before
-- **Rationale**: Core Anomalicious factor ("file history"). Low-privilege contributor suddenly touching auth code is suspicious.
-- **Implementation Details**:
-  - Track per-actor file touch history (directories or file patterns to bound memory)
-  - Signal when commit touches files outside actor's historical areas
-  - Higher weight when combined with other signals (new contributor + unfamiliar files)
-  - Consider directory-level tracking to bound memory usage
-- **Signals to emit**: `file_ownership_anomaly` with path, actor's historical touch rate, ownership percentage
-- **Research**: Anomalicious uses "proportion of ownership" as a key detection factor
+- **Notes**: See completed work entry above
 
 ### SIG-004: Unusual Commit Message Patterns
 

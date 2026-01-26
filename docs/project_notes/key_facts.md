@@ -62,6 +62,13 @@ Use bullet lists for simplicity and easy scanning.
 
 ### Anomaly Signals
 
-- 2026-01-23: `size_outlier` - per-actor z-score on additions, deletions, files changed (triggers when value > mean and z >= 2.0)
-- 2026-01-23: `off_hours` - per-actor UTC hour histogram ratio <= 0.05 with >= 20 commits (weight 1.0; 1.5 if ratio <= 0.02)
-- 2026-01-23: Planned signals roadmap in `docs/anomaly_signals.md`
+See `docs/anomaly_signals.md` for the complete signal reference.
+
+**Implemented (7 signals):**
+- `size_outlier` - Statistical outliers in commit size metrics
+- `off_hours` - Commits during unusual hours for the actor
+- `author_committer_mismatch` - Author/committer identity differences
+- `first_time_large_change` - Large commits from new contributors
+- `sensitive_path` - Commits touching CI/CD, credentials, build files
+- `file_ownership_anomaly` - Commits in unfamiliar directories
+- `author_committer_time_gap` - Large gap between author and committer timestamps
