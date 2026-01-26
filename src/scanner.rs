@@ -108,6 +108,10 @@ impl Scanner {
                 self.baselines.update_touched_directory(actor_key.as_ref(), &dir);
             }
 
+            // Track message length for message anomaly signal
+            let msg_len = commit.message.trim().len() as f64;
+            self.baselines.update_message_length(actor_key.as_ref(), msg_len);
+
             if self.first_commit_window > 0 {
                 let non_ignored_changes = stats.additions + stats.deletions;
                 if non_ignored_changes == 0 {

@@ -53,6 +53,7 @@ pub struct ActorBaseline {
     pub touched_directories: HashSet<String>,
     pub first_seen: Option<String>,
     pub last_seen: Option<String>,
+    pub message_length: Welford,
 }
 
 impl ActorBaseline {
@@ -174,6 +175,15 @@ impl BaselineStats {
     /// Iterate over all actors and their baselines.
     pub fn actors_iter(&self) -> impl Iterator<Item = (&String, &ActorBaseline)> {
         self.actors.iter()
+    }
+
+    /// Update message length statistics for an actor.
+    pub fn update_message_length(&mut self, actor: &str, length: f64) {
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
+        baseline.message_length.update(length);
     }
 }
 

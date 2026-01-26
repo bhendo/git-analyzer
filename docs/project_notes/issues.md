@@ -16,26 +16,10 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### SIG-004: Unusual Commit Message Patterns
-
-- **Status**: Planned
-- **Priority**: Medium
-- **Description**: Flag commits with message anomalies that deviate from actor or repo norms
-- **Rationale**: Attackers may use generic messages to avoid scrutiny, or messages that don't match an actor's typical style.
-- **Implementation Details**:
-  - Detect anomalies:
-    - Empty or near-empty messages (< 10 chars)
-    - Messages that don't match actor's typical patterns (e.g., usually uses conventional commits, suddenly doesn't)
-    - Unusual language or character sets for the actor
-    - Generic messages like "fix", "update", "changes" on large commits
-  - Build per-actor message length baseline (mean/stddev)
-  - Optional: detect if message references non-existent issues/tickets
-- **Signals to emit**: `message_anomaly` with anomaly type, message snippet, and baseline comparison
-
 ### PERF-001: Single-Pass Streaming with Delayed Scoring
 
 - **Status**: Planned
-- **Priority**: High
+- **Priority**: Low
 - **Description**: Eliminate the second git log pass by buffering early commits and scoring them after baselines stabilize
 - **Rationale**: Two-pass scanning doubles runtime for million-commit repositories. This is the primary performance bottleneck.
 - **Implementation Details**:
@@ -104,7 +88,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 ### SIG-017: Unsigned Commit Anomaly
 
 - **Status**: Planned
-- **Priority**: Medium
+- **Priority**: Low
 - **Description**: Detect unsigned commits from actors who typically sign, or in repos where signing is the norm
 - **Rationale**: Signed commits provide cryptographic identity proof. An attacker with stolen credentials can spoof email fields but cannot forge a signature. Sudden absence of signing may indicate compromised credentials.
 - **Implementation Details**:
@@ -119,6 +103,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - SIG-004: Message Anomaly Signal
+
+- **Status**: Completed
+- **Description**: Detect commits with unusual message patterns
+- **URL**: N/A
+- **Notes**:
+  - Added `message_length: Welford` field to ActorBaseline for per-actor message length tracking
+  - Detects four anomaly types: `short` (< 10 chars), `generic_on_large`, `fixup_squash`, `length_outlier`
+  - Fixed weight of 0.5 for all types (supporting signal with lower signal-to-noise ratio)
+  - `length_outlier` requires ≥5 commits to establish baseline
+  - Generic patterns: "fix", "update", "changes", "wip", "tmp", "test"
+  - 10 new tests covering all anomaly types and edge cases
 
 ### 2026-01-26 - ISSUE-002: Cross-Branch Analysis Support
 

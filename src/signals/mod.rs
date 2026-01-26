@@ -6,6 +6,7 @@
 mod binary_heavy;
 mod first_time;
 mod merge_outlier;
+mod message_anomaly;
 mod mismatch;
 mod off_hours;
 mod ownership;
@@ -27,6 +28,7 @@ use crate::sensitive_paths::SensitivePathConfig;
 pub use binary_heavy::BinaryHeavyDetector;
 pub use first_time::FirstTimeLargeChangeDetector;
 pub use merge_outlier::MergeSizeOutlierDetector;
+pub use message_anomaly::MessageAnomalyDetector;
 pub use mismatch::AuthorCommitterMismatchDetector;
 pub use off_hours::OffHoursDetector;
 pub use ownership::FileOwnershipAnomalyDetector;
@@ -132,6 +134,7 @@ pub fn default_detectors() -> Vec<Box<dyn SignalDetector>> {
         Box::new(AuthorCommitterTimeGapDetector),
         Box::new(BinaryHeavyDetector),
         Box::new(MergeSizeOutlierDetector),
+        Box::new(MessageAnomalyDetector),
     ]
 }
 

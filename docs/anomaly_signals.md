@@ -170,22 +170,25 @@ Detects merge commits with unusual size characteristics.
 - **Notes**: Includes parent count in signal output; supports octopus merges (3+ parents); malicious changes are often hidden in large merge commits that receive less scrutiny
 - **Research**: Large merge commits are frequently rubber-stamped during code review; attackers may slip malicious changes into merge commits knowing they'll receive less attention
 
+### message_anomaly
+
+Detects commits with unusual message patterns.
+
+- **Anomalies detected**:
+  - Empty or short messages (< 10 chars) - `type=short`
+  - Generic messages ("fix", "update", "changes", "wip", "tmp", "test") on large commits (z > 2) - `type=generic_on_large`
+  - "fixup!" or "squash!" prefixes - `type=fixup_squash`
+  - Message length significantly shorter than actor's typical patterns (z > 2) - `type=length_outlier`
+- **Weight**: Fixed 0.5 for all anomaly types (supporting signal)
+- **Requirements**:
+  - `type=length_outlier` requires actor to have ≥5 commits
+  - `type=generic_on_large` requires commit size z > 2 (any of additions/deletions/files_changed)
+- **Notes**: Message trimmed before length check; generic patterns matched case-insensitively on first word; message snippet truncated to 30 chars in output
+- **Research**: Lower signal-to-noise ratio but useful as supporting signal; attackers may use generic messages to avoid scrutiny
+
 ## Planned Signals
 
 ### Medium Priority
-
-#### message_anomaly (SIG-004)
-
-Detects commits with message anomalies that deviate from norms.
-
-- **Rationale**: Attackers may use generic messages to avoid scrutiny
-- **Anomalies detected**:
-  - Empty or very short messages (< 10 chars)
-  - Generic messages ("fix", "update", "changes") on large commits
-  - Suspicious keywords: WIP, tmp, fixup!, squash!
-  - Deviation from actor's typical message patterns
-- **Weight**: Small fixed weight
-- **Research**: Lower signal-to-noise ratio but useful as supporting signal
 
 #### deletion_ratio_spike
 
@@ -253,6 +256,10 @@ These signals require expensive operations or external data:
 - `BINARY_HEAVY_THRESHOLD`: 0.5 - Minimum binary file ratio (50%) to trigger binary_heavy
 - `MIN_FILES_FOR_BINARY_SIGNAL`: 2 - Minimum files in commit before binary_heavy can fire
 - `MERGE_SIZE_WEIGHT_BONUS`: 0.5 - Bonus weight added to merge commits with size outliers
+- `MIN_MESSAGE_LENGTH`: 10 - Minimum message length (chars) before triggering short message signal
+- `GENERIC_LARGE_COMMIT_ZSCORE`: 2.0 - Z-score threshold for considering a commit "large" (generic message check)
+- `MIN_MESSAGE_LENGTH_ZSCORE`: 2.0 - Z-score threshold for message length deviation
+- `MIN_COMMITS_FOR_LENGTH_SIGNAL`: 5 - Minimum commits before length_outlier can fire
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 

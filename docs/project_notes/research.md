@@ -47,7 +47,7 @@ Based on research:
 | High | `author_committer_time_gap` | ✅ Implemented | Timestamp forensics |
 | High | `binary_heavy` | ✅ Implemented | Payload hiding |
 | High | `merge_size_outlier` | ✅ Implemented | Malicious changes hidden in large merges |
-| Medium | `message_anomaly` | Planned | Lower signal-to-noise |
+| Medium | `message_anomaly` | ✅ Implemented | Lower signal-to-noise; supporting signal |
 
 ### Research Sources
 

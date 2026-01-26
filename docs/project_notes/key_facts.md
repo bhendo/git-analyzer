@@ -91,7 +91,7 @@ See `docs/anomaly_signals.md` "Actor Aggregation" section for full details.
 
 See `docs/anomaly_signals.md` for the complete signal reference.
 
-**Implemented (9 signals):**
+**Implemented (10 signals):**
 - `size_outlier` - Statistical outliers in commit size metrics
 - `off_hours` - Commits during unusual hours for the actor
 - `author_committer_mismatch` - Author/committer identity differences
@@ -101,6 +101,7 @@ See `docs/anomaly_signals.md` for the complete signal reference.
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
 - `merge_size_outlier` - Merge commits with unusual size characteristics
+- `message_anomaly` - Commits with unusual message patterns (short, generic, length deviation)
 
 ### Signals Module Structure
 
@@ -122,6 +123,7 @@ The signals code lives in `src/signals/` as a module directory (see ADR-007):
 | `author_committer_time_gap` | `src/signals/time_gap.rs` | `TIME_GAP_THRESHOLD_SECS` |
 | `binary_heavy` | `src/signals/binary_heavy.rs` | `BINARY_HEAVY_THRESHOLD`, `MIN_FILES_FOR_BINARY_SIGNAL` |
 | `merge_size_outlier` | `src/signals/merge_outlier.rs` | `MERGE_SIZE_WEIGHT_BONUS` |
+| `message_anomaly` | `src/signals/message_anomaly.rs` | `MIN_MESSAGE_LENGTH`, `GENERIC_LARGE_COMMIT_ZSCORE`, `MIN_MESSAGE_LENGTH_ZSCORE`, `MIN_COMMITS_FOR_LENGTH_SIGNAL` |
 
 **Adding a new signal:**
 1. Create `src/signals/new_signal.rs` with detector struct + SignalDetector impl + tests
