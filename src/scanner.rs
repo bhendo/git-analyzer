@@ -3,6 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::BufReader;
 
 use anyhow::{Context, bail};
+use indicatif::ProgressBar;
 
 use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
@@ -82,11 +83,15 @@ impl Scanner {
         since: Option<&str>,
         until: Option<&str>,
         all_branches: bool,
+        progress: Option<&ProgressBar>,
     ) -> anyhow::Result<u64> {
         let mut count = 0u64;
         let mut first_commit_buffers: HashMap<String, VecDeque<u64>> = HashMap::new();
         scan_git_log(repo, since, until, all_branches, |commit| {
             count += 1;
+            if let Some(pb) = progress {
+                pb.set_position(count);
+            }
             let actor_key = actor_key(commit, &self.aliases);
             self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
             self.baselines.update_timestamps(actor_key.as_ref(), &commit.author_time);
@@ -147,13 +152,19 @@ impl Scanner {
         threshold: f64,
         top: usize,
         actor_top_commits: usize,
+        progress: Option<&ProgressBar>,
     ) -> anyhow::Result<ScanResult> {
         let mut suspicious = Vec::new();
         let mut suspicious_total = 0u64;
+        let mut count = 0u64;
         let mut remaining_by_actor: HashMap<String, u64> = HashMap::new();
         let mut actor_aggregations: HashMap<String, ActorAggregation> = HashMap::new();
 
         scan_git_log(repo, since, until, all_branches, |commit| {
+            count += 1;
+            if let Some(pb) = progress {
+                pb.set_position(count);
+            }
             let actor = actor_key(commit, &self.aliases);
             let remaining = remaining_by_actor.entry(actor.to_string()).or_insert_with(|| {
                 self.baselines

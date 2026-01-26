@@ -5,6 +5,7 @@ mod git_log;
 mod baseline;
 mod aliases;
 mod allowlist;
+mod progress;
 mod report;
 mod sensitive_paths;
 mod signals;
@@ -71,6 +72,9 @@ struct ScanArgs {
     /// Scan all branches and refs instead of just HEAD.
     #[arg(long)]
     all_branches: bool,
+    /// Disable progress bar output.
+    #[arg(long)]
+    no_progress: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -98,14 +102,20 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     let mut scanner = Scanner::new(aliases, ci_allowlist, args.first_commit_window, sensitive_paths);
 
     // Build baselines (first pass)
+    let spinner = progress::create_spinner("Building baselines", args.no_progress);
     let scanned_commits = scanner.build_baselines(
         &args.repo,
         args.since.as_deref(),
         args.until.as_deref(),
         args.all_branches,
+        spinner.as_ref(),
     )?;
+    if let Some(pb) = spinner {
+        pb.finish_and_clear();
+    }
 
     // Scan for suspicious commits (second pass)
+    let progress_bar = progress::create_progress_bar(scanned_commits, "Scanning commits", args.no_progress);
     let scan_result = scanner.scan_suspicious(
         &args.repo,
         args.since.as_deref(),
@@ -114,7 +124,11 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         args.threshold,
         args.top,
         args.actor_top_commits,
+        progress_bar.as_ref(),
     )?;
+    if let Some(pb) = progress_bar {
+        pb.finish_and_clear();
+    }
 
     // Build actor profiles from aggregations
     let suspicious_actor_count = scan_result.actor_aggregations.len() as u64;
