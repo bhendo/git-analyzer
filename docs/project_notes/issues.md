@@ -115,6 +115,23 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Consider: renames that change file extensions more suspicious
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
+### SIG-017: Unsigned Commit Anomaly
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Detect unsigned commits from actors who typically sign, or in repos where signing is the norm
+- **Rationale**: Signed commits provide cryptographic identity proof. An attacker with stolen credentials can spoof email fields but cannot forge a signature. Sudden absence of signing may indicate compromised credentials.
+- **Implementation Details**:
+  - Extend git log format to include `%G?` (signature status: G=good, B=bad, U=untrusted, X=expired, Y=expired key, R=revoked, E=cannot check, N=none)
+  - Track per-actor signing rate during baseline phase
+  - Track repo-wide signing rate
+  - Trigger conditions:
+    - Actor who signs ≥80% of commits submits unsigned commit
+    - Optional: unsigned commit in repo where ≥70% of commits are signed
+  - Weight formula: 1.0 base, +0.5 if actor normally signs, +0.5 if repo norm is signed (cap at 2.0)
+  - CI allowlist applies (bots often don't sign)
+- **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
+
 ## Completed Work
 
 ### 2026-01-26 - SIG-006: Actor-Level Aggregation and Ranking

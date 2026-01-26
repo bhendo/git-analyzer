@@ -207,6 +207,16 @@ Detects unusually high number of top-level directories changed.
 - **Trigger**: Z-score against per-actor baseline
 - **Data**: File paths already collected
 
+#### unsigned_commit_anomaly (SIG-017)
+
+Detects unsigned commits from actors who typically sign, or in repos where signing is the norm.
+
+- **Rationale**: Signed commits provide cryptographic identity proof. An attacker with stolen credentials can spoof email fields but cannot forge a signature.
+- **Trigger**: Actor who signs ≥80% of commits submits unsigned commit, or unsigned commit in repo where ≥70% are signed
+- **Weight**: 1.0 base, +0.5 if actor normally signs, +0.5 if repo norm is signed (cap at 2.0)
+- **Data**: Uses `%G?` format specifier (G=good, B=bad, U=untrusted, X=expired, Y=expired key, R=revoked, E=cannot check, N=none)
+- **Notes**: CI allowlist applies (bots often don't sign); different from blanket "gpg_signature_missing" - only triggers on anomalies against actor/repo norms
+
 ### Low Priority
 
 #### rename_copy_spike
@@ -221,7 +231,6 @@ Detects mass renames/copies in a single commit.
 
 These signals require expensive operations or external data:
 
-- **gpg_signature_missing** - Needs `git log --show-signature`; research shows 95.4% of users never sign commits, limiting signal value
 - **entropy_heavy_changes** - Needs per-path baselines or content inspection
 - **pr_context** - Would need GitHub/GitLab API integration (out of scope for git-only tool)
 
