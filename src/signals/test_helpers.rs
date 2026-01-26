@@ -79,6 +79,31 @@ impl TestFixture {
     }
 }
 
+/// Distribute additions and deletions evenly across a number of files.
+/// Remainders are distributed one per file until exhausted.
+pub fn distribute_file_stats(additions: u64, deletions: u64, files: usize) -> Vec<GitFileStat> {
+    if files == 0 {
+        return Vec::new();
+    }
+
+    let base_add = additions / files as u64;
+    let mut rem_add = additions % files as u64;
+    let base_del = deletions / files as u64;
+    let mut rem_del = deletions % files as u64;
+
+    (0..files)
+        .map(|i| {
+            let add = base_add + if rem_add > 0 { rem_add -= 1; 1 } else { 0 };
+            let del = base_del + if rem_del > 0 { rem_del -= 1; 1 } else { 0 };
+            GitFileStat {
+                additions: Some(add),
+                deletions: Some(del),
+                path: format!("file{}.rs", i),
+            }
+        })
+        .collect()
+}
+
 pub fn make_baseline_with_commits(n: u64, hour: usize) -> ActorBaseline {
     let mut baseline = ActorBaseline::default();
     // Add variance to the data so stddev is non-zero
@@ -111,34 +136,7 @@ pub fn make_commit_with_emails(
     author_email: &str,
     committer_email: &str,
 ) -> GitCommit {
-    let mut file_stats = Vec::new();
-    if files > 0 {
-        let base_add = additions / files as u64;
-        let mut rem_add = additions % files as u64;
-        let base_del = deletions / files as u64;
-        let mut rem_del = deletions % files as u64;
-        for i in 0..files {
-            let add = base_add
-                + if rem_add > 0 {
-                    rem_add -= 1;
-                    1
-                } else {
-                    0
-                };
-            let del = base_del
-                + if rem_del > 0 {
-                    rem_del -= 1;
-                    1
-                } else {
-                    0
-                };
-            file_stats.push(GitFileStat {
-                additions: Some(add),
-                deletions: Some(del),
-                path: format!("file{}.rs", i),
-            });
-        }
-    }
+    let file_stats = distribute_file_stats(additions, deletions, files);
     GitCommit {
         sha: "abc123".to_string(),
         author: GitPerson {
@@ -273,34 +271,7 @@ pub fn make_merge_commit(
     files: usize,
     parent_count: usize,
 ) -> GitCommit {
-    let mut file_stats = Vec::new();
-    if files > 0 {
-        let base_add = additions / files as u64;
-        let mut rem_add = additions % files as u64;
-        let base_del = deletions / files as u64;
-        let mut rem_del = deletions % files as u64;
-        for i in 0..files {
-            let add = base_add
-                + if rem_add > 0 {
-                    rem_add -= 1;
-                    1
-                } else {
-                    0
-                };
-            let del = base_del
-                + if rem_del > 0 {
-                    rem_del -= 1;
-                    1
-                } else {
-                    0
-                };
-            file_stats.push(GitFileStat {
-                additions: Some(add),
-                deletions: Some(del),
-                path: format!("file{}.rs", i),
-            });
-        }
-    }
+    let file_stats = distribute_file_stats(additions, deletions, files);
     let parents: Vec<String> = (0..parent_count).map(|i| format!("parent{}", i)).collect();
     GitCommit {
         sha: "abc123".to_string(),

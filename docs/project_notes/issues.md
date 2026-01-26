@@ -16,19 +16,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### ISSUE-005: Extract File Stat Distribution Helper
-
-- **Status**: Planned
-- **Priority**: Low
-- **Description**: Extract duplicated file stat distribution logic into a shared helper function
-- **Rationale**: The logic for distributing additions/deletions evenly across files (with remainder handling) appears twice in test_helpers.rs
-- **Implementation Details**:
-  - Add `distribute_file_stats(additions: u64, deletions: u64, files: usize) -> Vec<GitFileStat>` to `test_helpers.rs`
-  - Refactor `make_commit_with_emails()` (lines 44-70) to use the helper
-  - Refactor `make_merge_commit()` (lines 224-251) to use the helper
-- **Impact**: Removes ~25 lines of duplicated logic, improves maintainability
-- **Files Affected**: `src/signals/test_helpers.rs`
-
 ### ISSUE-006: Add SizeMetrics Struct for Grouped Size Checks
 
 - **Status**: Planned
@@ -167,6 +154,18 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-005: Extract File Stat Distribution Helper
+
+- **Status**: Completed
+- **Description**: Extract duplicated file stat distribution logic into a shared helper function
+- **URL**: N/A
+- **Notes**:
+  - Added `distribute_file_stats(additions: u64, deletions: u64, files: usize) -> Vec<GitFileStat>` to `test_helpers.rs`
+  - Refactored `make_commit_with_emails()` to use the helper (removed 27 lines)
+  - Refactored `make_merge_commit()` to use the helper (removed 27 lines)
+  - Total: ~50 lines of duplicated code replaced with 1-line calls to shared helper
+  - All 78 tests pass, no new clippy warnings
 
 ### 2026-01-26 - ISSUE-004: Add TestFixture Struct to Reduce Test Boilerplate
 
