@@ -266,15 +266,16 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### SIG-011: Binary-Heavy Commits
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-26)
 - **Priority**: High
 - **Description**: Detect commits with high ratio of binary files
 - **Rationale**: Binary files can hide malicious payloads and are harder to review
 - **Implementation Details**:
   - Detect binary files via numstat "-" entries (already available in parser)
-  - Trigger on high binary-to-total file ratio
-  - Weight increases with total file count
-- **Signals to emit**: `binary_heavy` with binary count, total count, ratio
+  - Trigger when ≥50% of files are binary AND commit has ≥2 files
+  - Weight formula: `ratio * (1 + 0.5 * log2(binary_count))`, capped at 3.0
+- **Signals emitted**: `binary_heavy` with binary count, total count, ratio
+- **Future Consideration**: Add `--binary-hashes` flag to output SHA256 hashes of detected binary files in a format compatible with VirusTotal CLI or bulk lookup tools. This keeps the core tool fast and network-independent while enabling users to check suspicious binaries externally. (Discussed 2026-01-26; VT API integration deemed scope creep)
 
 ### SIG-012: Merge Size Outlier
 

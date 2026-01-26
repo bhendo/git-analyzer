@@ -38,7 +38,9 @@ This project maintains institutional knowledge in `docs/project_notes/` for cons
 - Update `docs/anomaly_signals.md` with the signal's description, trigger conditions, weight, and CLI flags
 - Move signals from "Planned" to "Implemented" section when completed
 - Keep implementation details (constants, ignored files) in sync with code
-- Update `docs/project_notes/research.md` if implementing research-validated signals
+- Update `docs/project_notes/key_facts.md` signal list and count
+- Update `docs/project_notes/research.md` signal priority table status
+- Mark the corresponding SIG ticket as completed in `docs/project_notes/issues.md`
 
 ### Style Guidelines for Memory Files
 

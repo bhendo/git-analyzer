@@ -93,18 +93,21 @@ Detects large delta between author_time and committer_time.
 - **Notes**: Uses absolute value of gap (direction doesn't matter); skips if either timestamp cannot be parsed; no minimum commits required since this is a per-commit anomaly
 - **Research**: Timestamp anomalies used in forensic analysis of compromised repos; can indicate rebased malicious commits or timestamp manipulation
 
+### binary_heavy
+
+Detects commits with a high ratio of binary files.
+
+- **Trigger**: ≥50% of files in commit are binary (numstat "-" entries) AND commit has ≥2 files
+- **Weight**:
+  - Formula: `ratio * (1 + 0.5 * log2(binary_count))`
+  - Capped at 3.0
+  - Scales with both ratio and number of binary files
+- **Notes**: Single-file commits are excluded to avoid false positives; binary files identified by `-` values in git numstat output
+- **Research**: Binary files can hide malicious payloads and are harder to review; supply chain attacks often include compiled binaries or obfuscated artifacts
+
 ## Planned Signals
 
 ### High Priority
-
-#### binary_heavy
-
-Detects high ratio of binary files in a commit.
-
-- **Rationale**: Binary files can hide malicious payloads; harder to review
-- **Trigger**: High ratio of binary files (numstat "-" entries)
-- **Weight**: Ratio-based; increase with total file count
-- **Data**: File stats already include None for binary changes
 
 #### merge_size_outlier
 
@@ -184,6 +187,8 @@ These signals require expensive operations or external data:
 - `UNFAMILIAR_THRESHOLD`: 0.5 - Minimum unfamiliar ratio to trigger file_ownership_anomaly
 - `MIN_COMMITS_FOR_OWNERSHIP`: 5 - Minimum commits before file_ownership_anomaly can fire
 - `TIME_GAP_THRESHOLD_SECS`: 604,800 - Minimum gap (7 days) to trigger author_committer_time_gap
+- `BINARY_HEAVY_THRESHOLD`: 0.5 - Minimum binary file ratio (50%) to trigger binary_heavy
+- `MIN_FILES_FOR_BINARY_SIGNAL`: 2 - Minimum files in commit before binary_heavy can fire
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 
