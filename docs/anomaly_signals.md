@@ -66,11 +66,15 @@ Detects commits where size metrics are statistical outliers for the actor.
 
 ### off_hours
 
-Detects commits made during unusual hours for the actor.
+Detects commits made during unusual hours for the actor based on their individual commit patterns.
 
-- **Trigger**: UTC hour accounts for ≤5% of actor's commits
-- **Requirements**: Actor must have ≥20 commits for signal to fire
-- **Weight**: 1.0 standard, 1.5 if hour ratio ≤2%
+Unlike fixed "office hours" detection, this signal adapts to each contributor's typical schedule. A developer who normally commits at 2am won't be flagged for late-night commits, but would be flagged for a 9am commit if that's unusual for them.
+
+- **How it works**: Builds a per-actor histogram of commit times (by UTC hour) from baseline data, then calculates what percentage of the actor's commits occurred at each hour
+- **Trigger**: Commit hour accounts for ≤5% of actor's historical commits
+- **Requirements**: Actor must have ≥20 commits for signal to fire (ensures statistical significance)
+- **Weight**: 1.0 standard, 1.5 if hour ratio ≤2% (very unusual time)
+- **Example**: If a developer has 100 commits with 95 between 9am-6pm UTC, a 3am commit (1% ratio) triggers the signal with weight 1.5
 - **Notes**: Uses UTC hour from author_time
 - **Research**: Behavioral baseline deviation; used in enterprise GitHub anomaly detection
 
