@@ -54,14 +54,13 @@ impl Scanner {
             count += 1;
             let actor_key = actor_key(commit, &self.aliases);
             self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
-            let (additions, deletions, files_changed, _ignored_changes) =
-                non_ignored_size_stats(commit);
-            if files_changed > 0 {
+            let stats = non_ignored_size_stats(commit);
+            if stats.files_changed > 0 {
                 self.baselines
-                    .update_size(actor_key.as_ref(), additions, deletions, files_changed);
+                    .update_size(actor_key.as_ref(), stats.additions, stats.deletions, stats.files_changed);
             }
             if self.first_commit_window > 0 {
-                let non_ignored_changes = additions + deletions;
+                let non_ignored_changes = stats.additions + stats.deletions;
                 if non_ignored_changes == 0 {
                     return Ok(());
                 }
@@ -142,6 +141,7 @@ impl Scanner {
             ci_allowlist: &self.ci_allowlist,
             first_commit_window: self.first_commit_window,
             actor_commits_remaining,
+            non_ignored: non_ignored_size_stats(commit),
         };
 
         let mut signals = Vec::new();

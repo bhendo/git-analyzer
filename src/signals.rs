@@ -24,20 +24,30 @@ const PACKAGE_MANAGER_IGNORES: [&str; 12] = [
     "packages-lock.json",
 ];
 
+/// Pre-computed size stats excluding ignored files (lockfiles, etc.)
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NonIgnoredStats {
+    pub additions: u64,
+    pub deletions: u64,
+    pub files_changed: u64,
+}
+
 /// Context provided to signal detectors for each commit.
 pub struct CommitContext<'a> {
     pub commit: &'a GitCommit,
+    /// Canonical actor key (email after alias resolution).
     pub actor_key: &'a str,
     pub aliases: &'a AliasMap,
     pub all_baselines: &'a BaselineStats,
     pub ci_allowlist: &'a CIAllowlist,
     pub first_commit_window: usize,
     pub actor_commits_remaining: u64,
+    /// Pre-computed size stats excluding ignored files.
+    pub non_ignored: NonIgnoredStats,
 }
 
 /// Trait for implementing anomaly signal detectors.
 pub trait SignalDetector {
-    fn name(&self) -> &'static str;
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal>;
 }
 
@@ -46,18 +56,12 @@ pub trait SignalDetector {
 pub struct SizeOutlierDetector;
 
 impl SignalDetector for SizeOutlierDetector {
-    fn name(&self) -> &'static str {
-        "size_outlier"
-    }
-
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         let mut signals = Vec::new();
-        let (additions, deletions, files_changed, _ignored_changes) =
-            non_ignored_size_stats(ctx.commit);
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.additions,
-            additions as f64,
+            ctx.non_ignored.additions as f64,
             "additions",
         ) {
             signals.push(signal);
@@ -65,7 +69,7 @@ impl SignalDetector for SizeOutlierDetector {
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.deletions,
-            deletions as f64,
+            ctx.non_ignored.deletions as f64,
             "deletions",
         ) {
             signals.push(signal);
@@ -73,7 +77,7 @@ impl SignalDetector for SizeOutlierDetector {
 
         if let Some(signal) = check_size_outlier(
             &baseline.size.files_changed,
-            files_changed as f64,
+            ctx.non_ignored.files_changed as f64,
             "files_changed",
         ) {
             signals.push(signal);
@@ -107,10 +111,6 @@ fn check_size_outlier(stats: &Welford, value: f64, label: &str) -> Option<Signal
 pub struct OffHoursDetector;
 
 impl SignalDetector for OffHoursDetector {
-    fn name(&self) -> &'static str {
-        "off_hours"
-    }
-
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         let hour = match parse_hour(&ctx.commit.author_time) {
             Some(h) => h,
@@ -139,10 +139,6 @@ impl SignalDetector for OffHoursDetector {
 pub struct AuthorCommitterMismatchDetector;
 
 impl SignalDetector for AuthorCommitterMismatchDetector {
-    fn name(&self) -> &'static str {
-        "author_committer_mismatch"
-    }
-
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         // Normalize author and committer emails via aliases
         let author_email = ctx.aliases.canonical_email(&ctx.commit.author.email);
@@ -196,10 +192,6 @@ impl SignalDetector for AuthorCommitterMismatchDetector {
 pub struct FirstTimeLargeChangeDetector;
 
 impl SignalDetector for FirstTimeLargeChangeDetector {
-    fn name(&self) -> &'static str {
-        "first_time_large_change"
-    }
-
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         if ctx.first_commit_window == 0 {
             return vec![];
@@ -211,14 +203,11 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
             return vec![];
         }
 
-        let (additions, deletions, _files_changed, ignored_changes) =
-            non_ignored_size_stats(ctx.commit);
-        let non_ignored_changes = additions + deletions;
-        if non_ignored_changes == 0 {
+        let total_changes = (ctx.non_ignored.additions + ctx.non_ignored.deletions) as f64;
+        if total_changes == 0.0 {
             return vec![];
         }
 
-        let total_changes = non_ignored_changes as f64;
         let stats = ctx.all_baselines.first_commit_changes();
         let stddev = stats.stddev().unwrap_or(0.0);
         if stddev <= 0.0 {
@@ -235,36 +224,26 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
 
         vec![Signal {
             signal_type: "first_time_large_change".to_string(),
-            value: format!(
-                "total_changes={total_changes:.0} ignored_changes={ignored_changes} z={zscore:.2} remaining={} window={}",
-                ctx.actor_commits_remaining,
-                ctx.first_commit_window
-            ),
+            value: format!("total_changes={total_changes:.0} z={zscore:.2}"),
             weight: zscore,
         }]
     }
 }
 
-pub(crate) fn non_ignored_size_stats(commit: &GitCommit) -> (u64, u64, u64, u64) {
-    let mut additions = 0u64;
-    let mut deletions = 0u64;
-    let mut files_changed = 0u64;
-    let mut ignored_changes = 0u64;
+pub(crate) fn non_ignored_size_stats(commit: &GitCommit) -> NonIgnoredStats {
+    let mut stats = NonIgnoredStats::default();
 
     for file in &commit.files {
         let file_additions = file.additions.unwrap_or(0);
         let file_deletions = file.deletions.unwrap_or(0);
-        if file_is_ignored(&file.path) {
-            ignored_changes = ignored_changes.saturating_add(file_additions);
-            ignored_changes = ignored_changes.saturating_add(file_deletions);
-        } else {
-            additions = additions.saturating_add(file_additions);
-            deletions = deletions.saturating_add(file_deletions);
-            files_changed = files_changed.saturating_add(1);
+        if !file_is_ignored(&file.path) {
+            stats.additions = stats.additions.saturating_add(file_additions);
+            stats.deletions = stats.deletions.saturating_add(file_deletions);
+            stats.files_changed = stats.files_changed.saturating_add(1);
         }
     }
 
-    (additions, deletions, files_changed, ignored_changes)
+    stats
 }
 
 fn file_is_ignored(path: &str) -> bool {
@@ -359,12 +338,13 @@ mod tests {
     ) -> CommitContext<'a> {
         CommitContext {
             commit,
-            actor_key: "test",
+            actor_key: "test@example.com",
             aliases,
             all_baselines,
             ci_allowlist,
             first_commit_window: 0,
             actor_commits_remaining: 0,
+            non_ignored: non_ignored_size_stats(commit),
         }
     }
 
@@ -531,12 +511,13 @@ mod tests {
         let ci_allowlist = CIAllowlist::default();
         let ctx = CommitContext {
             commit: &commit,
-            actor_key: "test",
+            actor_key: "test@example.com",
             aliases: &aliases,
             all_baselines: &all_baselines,
             ci_allowlist: &ci_allowlist,
             first_commit_window: 3,
             actor_commits_remaining: 2,
+            non_ignored: non_ignored_size_stats(&commit),
         };
 
         let detector = FirstTimeLargeChangeDetector;
@@ -560,12 +541,13 @@ mod tests {
         let ci_allowlist = CIAllowlist::default();
         let ctx = CommitContext {
             commit: &commit,
-            actor_key: "test",
+            actor_key: "test@example.com",
             aliases: &aliases,
             all_baselines: &all_baselines,
             ci_allowlist: &ci_allowlist,
             first_commit_window: 3,
             actor_commits_remaining: 10,
+            non_ignored: non_ignored_size_stats(&commit),
         };
 
         let detector = FirstTimeLargeChangeDetector;
@@ -600,12 +582,13 @@ mod tests {
         let ci_allowlist = CIAllowlist::default();
         let ctx = CommitContext {
             commit: &commit,
-            actor_key: "test",
+            actor_key: "test@example.com",
             aliases: &aliases,
             all_baselines: &all_baselines,
             ci_allowlist: &ci_allowlist,
             first_commit_window: 3,
             actor_commits_remaining: 1,
+            non_ignored: non_ignored_size_stats(&commit),
         };
 
         let detector = FirstTimeLargeChangeDetector;
@@ -640,12 +623,13 @@ mod tests {
         let ci_allowlist = CIAllowlist::default();
         let ctx = CommitContext {
             commit: &commit,
-            actor_key: "test",
+            actor_key: "test@example.com",
             aliases: &aliases,
             all_baselines: &all_baselines,
             ci_allowlist: &ci_allowlist,
             first_commit_window: 3,
             actor_commits_remaining: 1,
+            non_ignored: non_ignored_size_stats(&commit),
         };
 
         let detector = FirstTimeLargeChangeDetector;
