@@ -33,6 +33,11 @@ This project maintains institutional knowledge in `docs/project_notes/` for cons
 - Update the appropriate memory file (bugs, decisions, key_facts, or issues)
 - Follow the established format and style (bullet lists, dates, concise entries)
 
+**When adding or modifying signals:**
+- Update `docs/anomaly_signals.md` with the signal's description, trigger conditions, weight, and any CLI flags
+- Move signals from "Planned" to "Implemented" section when completed
+- Keep implementation details (constants, ignored files) in sync with code
+
 ### Style Guidelines for Memory Files
 
 - **Prefer bullet lists over tables** for simplicity and ease of editing
