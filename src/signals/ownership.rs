@@ -91,30 +91,17 @@ impl SignalDetector for FileOwnershipAnomalyDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::non_ignored_size_stats;
-    use crate::signals::test_helpers::*;
-    use crate::signals::CommitContext;
+    use crate::signals::test_helpers::{
+        make_baseline_with_directories, make_commit_with_paths, TestFixture,
+    };
 
     #[test]
     fn file_ownership_anomaly_detects_unfamiliar_dirs() {
         // Actor has touched src/utils, now touches src/auth (unfamiliar)
         let baseline = make_baseline_with_directories(10, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&["src/auth/login.rs", "src/auth/logout.rs"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -131,17 +118,8 @@ mod tests {
         // Actor has touched src/auth before
         let baseline = make_baseline_with_directories(10, 14, &["src/auth"]);
         let commit = make_commit_with_paths(&["src/auth/login.rs", "src/auth/logout.rs"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -154,17 +132,8 @@ mod tests {
         // 1 familiar, 1 unfamiliar = 50% unfamiliar, which is <= threshold (no signal)
         let baseline = make_baseline_with_directories(10, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&["src/utils/helper.rs", "src/auth/login.rs"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -187,17 +156,8 @@ mod tests {
             ],
             14,
         );
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -211,20 +171,8 @@ mod tests {
         // Actor within first-commit window gets +1.0 bonus
         let baseline = make_baseline_with_directories(10, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&["src/auth/login.rs"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 2, // within window
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let fixture = TestFixture::new();
+        let ctx = fixture.context_with_window(&commit, 3, 2); // within window
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -239,17 +187,8 @@ mod tests {
         // Unfamiliar sensitive paths get +0.5 bonus
         let baseline = make_baseline_with_directories(10, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&[".github/workflows/ci.yml"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::with_defaults();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -264,17 +203,8 @@ mod tests {
         // Actor with only 4 commits should not trigger (requires 5)
         let baseline = make_baseline_with_directories(4, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&["src/auth/login.rs"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -290,17 +220,8 @@ mod tests {
         // Root-level files should not count toward unfamiliar ratio
         let baseline = make_baseline_with_directories(10, 14, &["src/utils"]);
         let commit = make_commit_with_paths(&["README.md", "Cargo.toml"], 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -326,17 +247,8 @@ mod tests {
             ],
             14,
         );
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = FileOwnershipAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);

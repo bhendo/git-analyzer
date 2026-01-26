@@ -62,32 +62,26 @@ impl SignalDetector for AuthorCommitterMismatchDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{
+        make_baseline_with_commits, make_commit_with_emails, TestFixture,
+    };
 
     #[test]
     fn author_committer_mismatch_basic_detection() {
         let baseline = make_baseline_with_commits(30, 14);
-        let commit = make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "bob@example.com");
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let commit =
+            make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "bob@example.com");
+        let mut fixture = TestFixture::new();
         // Bob has many commits
         for _ in 0..50 {
-            all_baselines.update_size("bob@example.com", 100, 50, 5);
-            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
+            fixture
+                .all_baselines
+                .update_size("bob@example.com", 100, 50, 5);
+            fixture
+                .all_baselines
+                .update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterMismatchDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -104,17 +98,8 @@ mod tests {
         let baseline = make_baseline_with_commits(30, 14);
         let commit =
             make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "alice@example.com");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterMismatchDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -133,17 +118,8 @@ mod tests {
             "alice@example.com",
             "github-actions[bot]@users.noreply.github.com",
         );
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::with_defaults();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_ci_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterMismatchDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -154,28 +130,28 @@ mod tests {
     #[test]
     fn author_committer_mismatch_weight_tiers() {
         let baseline = make_baseline_with_commits(30, 14);
-        let aliases = AliasMap::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let commit =
+            make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "bob@example.com");
+        let detector = AuthorCommitterMismatchDetector;
 
         // Case 1: Established author (>1 commits), established committer (>0 commits)
         // Base weight only: 1.0
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         for _ in 0..10 {
-            all_baselines.update_size("alice@example.com", 100, 50, 5);
-            all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z");
-            all_baselines.update_size("bob@example.com", 100, 50, 5);
-            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
+            fixture
+                .all_baselines
+                .update_size("alice@example.com", 100, 50, 5);
+            fixture
+                .all_baselines
+                .update_time("alice@example.com", "2024-01-01T14:00:00Z");
+            fixture
+                .all_baselines
+                .update_size("bob@example.com", 100, 50, 5);
+            fixture
+                .all_baselines
+                .update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
-        let commit = make_commit_with_emails(100, 50, 5, 14, "alice@example.com", "bob@example.com");
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
-        let detector = AuthorCommitterMismatchDetector;
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!(
@@ -185,20 +161,22 @@ mod tests {
 
         // Case 2: New author (≤1 commits), established committer
         // Base + 1.0 = 2.0
-        let mut all_baselines = BaselineStats::default();
-        all_baselines.update_size("alice@example.com", 100, 50, 5);
-        all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
+        let mut fixture = TestFixture::new();
+        fixture
+            .all_baselines
+            .update_size("alice@example.com", 100, 50, 5);
+        fixture
+            .all_baselines
+            .update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
         for _ in 0..10 {
-            all_baselines.update_size("bob@example.com", 100, 50, 5);
-            all_baselines.update_time("bob@example.com", "2024-01-01T14:00:00Z");
+            fixture
+                .all_baselines
+                .update_size("bob@example.com", 100, 50, 5);
+            fixture
+                .all_baselines
+                .update_time("bob@example.com", "2024-01-01T14:00:00Z");
         }
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!(
@@ -208,17 +186,15 @@ mod tests {
 
         // Case 3: New author, unknown committer (0 commits)
         // Base + 1.0 + 0.5 = 2.5
-        let mut all_baselines = BaselineStats::default();
-        all_baselines.update_size("alice@example.com", 100, 50, 5);
-        all_baselines.update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
+        let mut fixture = TestFixture::new();
+        fixture
+            .all_baselines
+            .update_size("alice@example.com", 100, 50, 5);
+        fixture
+            .all_baselines
+            .update_time("alice@example.com", "2024-01-01T14:00:00Z"); // 1 commit
         // bob has 0 commits
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!(

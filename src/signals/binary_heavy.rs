@@ -53,28 +53,17 @@ impl SignalDetector for BinaryHeavyDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{
+        make_baseline_with_commits, make_commit_with_binary_files, TestFixture,
+    };
 
     #[test]
     fn binary_heavy_detects_majority_binary() {
         // 1 text file, 2 binary files = 66.7% binary (above threshold)
         let baseline = make_baseline_with_commits(10, 14);
         let commit = make_commit_with_binary_files(1, 2);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = BinaryHeavyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -92,17 +81,8 @@ mod tests {
         // 3 text files, 1 binary file = 25% binary (below threshold)
         let baseline = make_baseline_with_commits(10, 14);
         let commit = make_commit_with_binary_files(3, 1);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = BinaryHeavyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -115,17 +95,8 @@ mod tests {
         // All text files
         let baseline = make_baseline_with_commits(10, 14);
         let commit = make_commit_with_binary_files(5, 0);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = BinaryHeavyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -138,17 +109,8 @@ mod tests {
         // Single binary file should not trigger (minimum 2 files required)
         let baseline = make_baseline_with_commits(10, 14);
         let commit = make_commit_with_binary_files(0, 1);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = BinaryHeavyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -161,17 +123,8 @@ mod tests {
         // All binary files
         let baseline = make_baseline_with_commits(10, 14);
         let commit = make_commit_with_binary_files(0, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = BinaryHeavyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -184,33 +137,18 @@ mod tests {
     #[test]
     fn binary_heavy_weight_scales_with_count() {
         let baseline = make_baseline_with_commits(10, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
         let detector = BinaryHeavyDetector;
 
         // 2 binary files (100% ratio)
         let commit_2 = make_commit_with_binary_files(0, 2);
-        let ctx = make_test_context(
-            &commit_2,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit_2);
         let signals = detector.detect(&ctx, &baseline);
         let weight_2 = signals[0].weight;
 
         // 8 binary files (100% ratio) - should have higher weight due to log scaling
         let commit_8 = make_commit_with_binary_files(0, 8);
-        let ctx = make_test_context(
-            &commit_8,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit_8);
         let signals = detector.detect(&ctx, &baseline);
         let weight_8 = signals[0].weight;
 
@@ -223,21 +161,12 @@ mod tests {
     #[test]
     fn binary_heavy_threshold_boundary() {
         let baseline = make_baseline_with_commits(10, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
         let detector = BinaryHeavyDetector;
 
         // Just below 50% (2 text, 1 binary = 33%) - should NOT trigger
         let commit_33 = make_commit_with_binary_files(2, 1);
-        let ctx = make_test_context(
-            &commit_33,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit_33);
         let signals = detector.detect(&ctx, &baseline);
         assert!(
             signals.is_empty(),
@@ -246,25 +175,13 @@ mod tests {
 
         // Exactly 50% binary (1 text, 1 binary) - should trigger (>= threshold)
         let commit_50 = make_commit_with_binary_files(1, 1);
-        let ctx = make_test_context(
-            &commit_50,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit_50);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1, "Exactly 50% should trigger");
 
         // Above 50% (1 text, 2 binary = 66.7%) - should trigger
         let commit_67 = make_commit_with_binary_files(1, 2);
-        let ctx = make_test_context(
-            &commit_67,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit_67);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1, "Above 50% should trigger");
     }

@@ -42,29 +42,17 @@ impl SignalDetector for AuthorCommitterTimeGapDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{
+        make_baseline_with_commits, make_commit_with_time_gap, TestFixture,
+    };
 
     #[test]
     fn time_gap_detects_large_gap() {
         // 30-day gap should trigger signal
         let baseline = make_baseline_with_commits(10, 14);
-        let commit =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-31T14:00:00Z");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-31T14:00:00Z");
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterTimeGapDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -81,19 +69,9 @@ mod tests {
     fn time_gap_ignores_small_gap() {
         // 1-day gap should not trigger (below 7-day threshold)
         let baseline = make_baseline_with_commits(10, 14);
-        let commit =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-02T14:00:00Z");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-02T14:00:00Z");
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterTimeGapDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -105,19 +83,9 @@ mod tests {
     fn time_gap_ignores_same_timestamp() {
         // Identical timestamps should not trigger
         let baseline = make_baseline_with_commits(10, 14);
-        let commit =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-01T14:00:00Z");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-01T14:00:00Z");
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterTimeGapDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -128,50 +96,26 @@ mod tests {
     #[test]
     fn time_gap_weight_scales_with_gap() {
         let baseline = make_baseline_with_commits(10, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
         let detector = AuthorCommitterTimeGapDetector;
 
         // 7-day gap (threshold) - weight should be 1.0 (log2(1) = 0)
-        let commit_7d =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-08T14:00:00Z");
-        let ctx = make_test_context(
-            &commit_7d,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit_7d = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-08T14:00:00Z");
+        let ctx = fixture.context(&commit_7d);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 1.0).abs() < 0.01);
 
         // 14-day gap - weight should be 1.5 (log2(2) = 1)
-        let commit_14d =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-15T14:00:00Z");
-        let ctx = make_test_context(
-            &commit_14d,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit_14d = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-01-15T14:00:00Z");
+        let ctx = fixture.context(&commit_14d);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 1.5).abs() < 0.01);
 
         // 56-day gap - weight should be 2.5 (log2(8) = 3)
-        let commit_56d =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-02-26T14:00:00Z");
-        let ctx = make_test_context(
-            &commit_56d,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit_56d = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2024-02-26T14:00:00Z");
+        let ctx = fixture.context(&commit_56d);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 2.5).abs() < 0.01);
@@ -181,19 +125,9 @@ mod tests {
     fn time_gap_weight_capped_at_max() {
         // Very large gap (1 year) should be capped at 3.0
         let baseline = make_baseline_with_commits(10, 14);
-        let commit =
-            make_commit_with_time_gap("2024-01-01T14:00:00Z", "2025-01-01T14:00:00Z");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit = make_commit_with_time_gap("2024-01-01T14:00:00Z", "2025-01-01T14:00:00Z");
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterTimeGapDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -205,33 +139,18 @@ mod tests {
     #[test]
     fn time_gap_handles_invalid_timestamps() {
         let baseline = make_baseline_with_commits(10, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
         let detector = AuthorCommitterTimeGapDetector;
 
         // Invalid author_time
         let commit = make_commit_with_time_gap("invalid", "2024-01-31T14:00:00Z");
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert!(signals.is_empty());
 
         // Invalid committer_time
         let commit = make_commit_with_time_gap("2024-01-01T14:00:00Z", "invalid");
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert!(signals.is_empty());
     }
@@ -240,19 +159,9 @@ mod tests {
     fn time_gap_uses_absolute_value() {
         // Gap where committer_time is before author_time should still trigger
         let baseline = make_baseline_with_commits(10, 14);
-        let commit =
-            make_commit_with_time_gap("2024-01-31T14:00:00Z", "2024-01-01T14:00:00Z");
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let commit = make_commit_with_time_gap("2024-01-31T14:00:00Z", "2024-01-01T14:00:00Z");
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = AuthorCommitterTimeGapDetector;
         let signals = detector.detect(&ctx, &baseline);

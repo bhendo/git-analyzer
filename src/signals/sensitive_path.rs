@@ -67,12 +67,8 @@ impl SignalDetector for SensitivePathDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
     use crate::git_log::GitFileStat;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
 
     #[test]
     fn sensitive_path_detects_cicd_files() {
@@ -84,17 +80,8 @@ mod tests {
             deletions: Some(50),
             path: ".github/workflows/ci.yml".to_string(),
         }];
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::with_defaults();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = SensitivePathDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -117,17 +104,8 @@ mod tests {
             deletions: Some(50),
             path: "Cargo.toml".to_string(),
         }];
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::with_defaults();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = SensitivePathDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -143,17 +121,8 @@ mod tests {
     fn sensitive_path_no_signal_for_regular_files() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(100, 50, 5, 14); // Regular files (file0.rs, etc.)
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::with_defaults();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = SensitivePathDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -171,17 +140,8 @@ mod tests {
             deletions: Some(50),
             path: ".gitlab-ci.yml".to_string(),
         }];
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::with_defaults();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context(&commit);
 
         let detector = SensitivePathDetector;
         let signals = detector.detect(&ctx, &baseline);

@@ -76,12 +76,10 @@ fn check_merge_size_outlier(stats: &Welford, value: f64) -> Option<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
     use crate::signals::size_outlier::SizeOutlierDetector;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{
+        make_baseline_with_commits, make_commit, make_merge_commit, TestFixture,
+    };
     use crate::signals::SignalDetector;
 
     #[test]
@@ -90,17 +88,8 @@ mod tests {
         let baseline = make_baseline_with_commits(30, 14);
         // Large merge commit with 1000 additions (outlier)
         let commit = make_merge_commit(1000, 50, 5, 2);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MergeSizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -117,17 +106,8 @@ mod tests {
         // Even large commits should not trigger if they're not merge commits
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_merge_commit(1000, 50, 5, 1); // Only 1 parent = not a merge
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MergeSizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -140,17 +120,8 @@ mod tests {
         // Merge commits with normal size should not trigger
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_merge_commit(100, 50, 5, 2); // Normal size for baseline
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MergeSizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -163,30 +134,15 @@ mod tests {
         let baseline = make_baseline_with_commits(30, 14);
         let merge_commit = make_merge_commit(1000, 50, 5, 2);
         let regular_commit = make_commit(1000, 50, 5, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
 
         // Get merge size outlier weight
-        let ctx = make_test_context(
-            &merge_commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&merge_commit);
         let detector = MergeSizeOutlierDetector;
         let merge_signals = detector.detect(&ctx, &baseline);
 
         // Get regular size outlier weight
-        let ctx = make_test_context(
-            &regular_commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&regular_commit);
         let size_detector = SizeOutlierDetector;
         let size_signals = size_detector.detect(&ctx, &baseline);
 
@@ -205,17 +161,8 @@ mod tests {
         // Octopus merge with 3+ parents
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_merge_commit(1000, 50, 5, 4); // 4 parents
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MergeSizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -229,17 +176,8 @@ mod tests {
         // Very large merge should have weight capped at 3.0
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_merge_commit(100000, 50, 5, 2); // Extremely large
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MergeSizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -251,34 +189,19 @@ mod tests {
     #[test]
     fn merge_size_outlier_checks_all_metrics() {
         let baseline = make_baseline_with_commits(30, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
+        let fixture = TestFixture::new();
         let detector = MergeSizeOutlierDetector;
 
         // Large deletions outlier
         let commit = make_merge_commit(100, 1000, 5, 2);
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!(signals[0].value.contains("deletions=1000"));
 
         // Large files_changed outlier
         let commit = make_merge_commit(100, 50, 50, 2);
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
         let signals = detector.detect(&ctx, &baseline);
         assert_eq!(signals.len(), 1);
         assert!(signals[0].value.contains("files=50"));

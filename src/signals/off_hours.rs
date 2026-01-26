@@ -38,27 +38,14 @@ impl SignalDetector for OffHoursDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
 
     #[test]
     fn off_hours_detects_unusual_time() {
         let baseline = make_baseline_with_commits(30, 14); // all commits at 14:00
         let commit = make_commit(100, 50, 5, 3); // commit at 3:00 AM
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = OffHoursDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -73,17 +60,8 @@ mod tests {
     fn off_hours_ignores_normal_time() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(100, 50, 5, 14); // commit at usual time
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = OffHoursDetector;
         let signals = detector.detect(&ctx, &baseline);

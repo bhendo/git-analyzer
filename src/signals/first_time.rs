@@ -52,36 +52,18 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
     use crate::git_log::GitFileStat;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::non_ignored_size_stats;
-    use crate::signals::test_helpers::*;
-    use crate::signals::CommitContext;
+    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
 
     #[test]
     fn first_time_large_change_detects_outlier() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(2000, 500, 5, 14);
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         for value in [10u64, 12, 14, 16, 18, 20] {
-            all_baselines.update_first_commit_changes(value);
+            fixture.all_baselines.update_first_commit_changes(value);
         }
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 2,
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let ctx = fixture.context_with_window(&commit, 3, 2);
 
         let detector = FirstTimeLargeChangeDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -96,23 +78,11 @@ mod tests {
     fn first_time_large_change_ignores_non_first_commits() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(2000, 500, 5, 14);
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         for value in [10u64, 12, 14, 16, 18, 20] {
-            all_baselines.update_first_commit_changes(value);
+            fixture.all_baselines.update_first_commit_changes(value);
         }
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 10,
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let ctx = fixture.context_with_window(&commit, 3, 10);
 
         let detector = FirstTimeLargeChangeDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -138,23 +108,11 @@ mod tests {
         ];
         commit.additions = 13;
         commit.deletions = 3;
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         for value in [10u64, 12, 14, 16, 18, 20] {
-            all_baselines.update_first_commit_changes(value);
+            fixture.all_baselines.update_first_commit_changes(value);
         }
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 1,
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let ctx = fixture.context_with_window(&commit, 3, 1);
 
         let detector = FirstTimeLargeChangeDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -180,23 +138,11 @@ mod tests {
         ];
         commit.additions = 310;
         commit.deletions = 102;
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         for value in [10u64, 12, 14, 16, 18, 20] {
-            all_baselines.update_first_commit_changes(value);
+            fixture.all_baselines.update_first_commit_changes(value);
         }
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 1,
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let ctx = fixture.context_with_window(&commit, 3, 1);
 
         let detector = FirstTimeLargeChangeDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -209,27 +155,15 @@ mod tests {
         // Create baseline with very low stddev to produce high z-score
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(50000, 10000, 5, 14); // Extremely large commit
-        let aliases = AliasMap::default();
-        let mut all_baselines = BaselineStats::default();
+        let mut fixture = TestFixture::new();
         // Create first commit stats with very tight distribution
         for _ in 0..30 {
-            all_baselines.update_first_commit_changes(15);
+            fixture.all_baselines.update_first_commit_changes(15);
         }
         // Add tiny variance so stddev is non-zero but very small
-        all_baselines.update_first_commit_changes(16);
+        fixture.all_baselines.update_first_commit_changes(16);
 
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = CommitContext {
-            commit: &commit,
-            aliases: &aliases,
-            all_baselines: &all_baselines,
-            ci_allowlist: &ci_allowlist,
-            first_commit_window: 3,
-            actor_commits_remaining: 2,
-            non_ignored: non_ignored_size_stats(&commit),
-            sensitive_paths: &sensitive_paths,
-        };
+        let ctx = fixture.context_with_window(&commit, 3, 2);
 
         let detector = FirstTimeLargeChangeDetector;
         let signals = detector.detect(&ctx, &baseline);

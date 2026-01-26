@@ -166,14 +166,15 @@ fn truncate_message(message: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
     use crate::git_log::{GitCommit, GitFileStat, GitPerson};
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{make_baseline_with_commits, TestFixture};
 
-    fn make_commit_with_message(message: &str, additions: u64, deletions: u64, files: usize) -> GitCommit {
+    fn make_commit_with_message(
+        message: &str,
+        additions: u64,
+        deletions: u64,
+        files: usize,
+    ) -> GitCommit {
         let mut file_stats = Vec::new();
         if files > 0 {
             let base_add = additions / files as u64;
@@ -220,17 +221,8 @@ mod tests {
     fn empty_message_triggers_signal() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit_with_message("", 100, 50, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -246,17 +238,8 @@ mod tests {
     fn short_message_triggers_signal() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit_with_message("fix bug", 100, 50, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -272,19 +255,12 @@ mod tests {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit_with_message(
             "Add user authentication with OAuth2 support",
-            100, 50, 5
+            100,
+            50,
+            5,
         );
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -308,17 +284,8 @@ mod tests {
 
         // Large commit with generic message
         let commit = make_commit_with_message("fix", 500, 100, 20);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -345,23 +312,16 @@ mod tests {
 
         // Large commit with generic message that's >= 10 chars
         let commit = make_commit_with_message("fix something", 500, 100, 20);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
 
         assert!(!signals.is_empty());
-        let signal = signals.iter().find(|s| s.value.contains("type=generic_on_large"));
+        let signal = signals
+            .iter()
+            .find(|s| s.value.contains("type=generic_on_large"));
         assert!(signal.is_some(), "Should find generic_on_large signal");
         assert!((signal.unwrap().weight - WEIGHT_GENERIC_LARGE).abs() < 0.01);
     }
@@ -383,24 +343,20 @@ mod tests {
 
         // Small commit with generic message (but message >= 10 chars)
         let commit = make_commit_with_message("update things", 50, 20, 3);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
 
         // Should not trigger - commit is not large
-        let generic_signal = signals.iter().find(|s| s.value.contains("type=generic_on_large"));
-        assert!(generic_signal.is_none(), "Should not trigger generic_on_large for small commit");
+        let generic_signal = signals
+            .iter()
+            .find(|s| s.value.contains("type=generic_on_large"));
+        assert!(
+            generic_signal.is_none(),
+            "Should not trigger generic_on_large for small commit"
+        );
     }
 
     #[test]
@@ -410,22 +366,15 @@ mod tests {
 
         // Short message that's still >= 10 chars but way below mean
         let commit = make_commit_with_message("Minor change", 100, 50, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
 
-        let length_signal = signals.iter().find(|s| s.value.contains("type=length_outlier"));
+        let length_signal = signals
+            .iter()
+            .find(|s| s.value.contains("type=length_outlier"));
         assert!(length_signal.is_some(), "Should find length_outlier signal");
         let signal = length_signal.unwrap();
         assert!(signal.value.contains("len=12"));
@@ -444,42 +393,29 @@ mod tests {
 
         // Short message that would be deviation if baseline existed
         let commit = make_commit_with_message("Minor change", 100, 50, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
 
-        let length_signal = signals.iter().find(|s| s.value.contains("type=length_outlier"));
-        assert!(length_signal.is_none(), "Should not trigger length_outlier without enough baseline commits");
+        let length_signal = signals
+            .iter()
+            .find(|s| s.value.contains("type=length_outlier"));
+        assert!(
+            length_signal.is_none(),
+            "Should not trigger length_outlier without enough baseline commits"
+        );
     }
 
     #[test]
     fn fixup_squash_messages_trigger() {
         let baseline = make_baseline_with_commits(30, 14);
+        let fixture = TestFixture::new();
 
         // fixup! message
         let commit = make_commit_with_message("fixup! Add authentication", 100, 50, 5);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx = fixture.context(&commit);
 
         let detector = MessageAnomalyDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -489,13 +425,7 @@ mod tests {
 
         // squash! message
         let commit2 = make_commit_with_message("squash! Previous commit", 100, 50, 5);
-        let ctx2 = make_test_context(
-            &commit2,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let ctx2 = fixture.context(&commit2);
 
         let signals2 = detector.detect(&ctx2, &baseline);
         assert_eq!(signals2.len(), 1);

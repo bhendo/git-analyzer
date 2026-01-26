@@ -8,6 +8,77 @@ use crate::sensitive_paths::SensitivePathConfig;
 
 use super::{non_ignored_size_stats, CommitContext};
 
+/// A test fixture that holds common test dependencies and provides
+/// convenient methods for creating test contexts.
+pub struct TestFixture {
+    pub aliases: AliasMap,
+    pub all_baselines: BaselineStats,
+    pub ci_allowlist: CIAllowlist,
+    pub sensitive_paths: SensitivePathConfig,
+}
+
+impl Default for TestFixture {
+    fn default() -> Self {
+        Self {
+            aliases: AliasMap::default(),
+            all_baselines: BaselineStats::default(),
+            ci_allowlist: CIAllowlist::default(),
+            sensitive_paths: SensitivePathConfig::new(),
+        }
+    }
+}
+
+impl TestFixture {
+    /// Create a new test fixture with default values.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create a test fixture with default sensitive path patterns loaded.
+    pub fn with_sensitive_defaults() -> Self {
+        Self {
+            sensitive_paths: SensitivePathConfig::with_defaults(),
+            ..Self::default()
+        }
+    }
+
+    /// Create a test fixture with default CI allowlist patterns loaded.
+    pub fn with_ci_defaults() -> Self {
+        Self {
+            ci_allowlist: CIAllowlist::with_defaults(),
+            ..Self::default()
+        }
+    }
+
+    /// Create a commit context from this fixture.
+    pub fn context<'a>(&'a self, commit: &'a GitCommit) -> CommitContext<'a> {
+        CommitContext {
+            commit,
+            aliases: &self.aliases,
+            all_baselines: &self.all_baselines,
+            ci_allowlist: &self.ci_allowlist,
+            first_commit_window: 0,
+            actor_commits_remaining: 0,
+            non_ignored: non_ignored_size_stats(commit),
+            sensitive_paths: &self.sensitive_paths,
+        }
+    }
+
+    /// Create a commit context with custom first-commit window settings.
+    pub fn context_with_window<'a>(
+        &'a self,
+        commit: &'a GitCommit,
+        window: usize,
+        remaining: u64,
+    ) -> CommitContext<'a> {
+        CommitContext {
+            first_commit_window: window,
+            actor_commits_remaining: remaining,
+            ..self.context(commit)
+        }
+    }
+}
+
 pub fn make_baseline_with_commits(n: u64, hour: usize) -> ActorBaseline {
     let mut baseline = ActorBaseline::default();
     // Add variance to the data so stddev is non-zero
@@ -85,25 +156,6 @@ pub fn make_commit_with_emails(
         files: file_stats,
         additions,
         deletions,
-    }
-}
-
-pub fn make_test_context<'a>(
-    commit: &'a GitCommit,
-    aliases: &'a AliasMap,
-    all_baselines: &'a BaselineStats,
-    ci_allowlist: &'a CIAllowlist,
-    sensitive_paths: &'a SensitivePathConfig,
-) -> CommitContext<'a> {
-    CommitContext {
-        commit,
-        aliases,
-        all_baselines,
-        ci_allowlist,
-        first_commit_window: 0,
-        actor_commits_remaining: 0,
-        non_ignored: non_ignored_size_stats(commit),
-        sensitive_paths,
     }
 }
 

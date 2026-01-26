@@ -16,21 +16,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### ISSUE-004: Add TestFixture Struct to Reduce Test Boilerplate
-
-- **Status**: Planned
-- **Priority**: Medium
-- **Description**: Create a TestFixture struct to eliminate repetitive 5-line test setup preamble
-- **Rationale**: Every detector test repeats the same pattern of creating AliasMap, BaselineStats, CIAllowlist, SensitivePathConfig, and CommitContext
-- **Implementation Details**:
-  - Add `TestFixture` struct to `signals/test_helpers.rs` holding all common test dependencies
-  - Implement `Default` for standard test setup
-  - Add `TestFixture::with_sensitive_defaults()` for tests needing sensitive path patterns
-  - Add `TestFixture::context(&self, commit: &GitCommit) -> CommitContext` helper method
-  - Refactor all detector tests to use TestFixture
-- **Impact**: Eliminates ~200 lines of repetitive setup across all test files
-- **Files Affected**: `src/signals/test_helpers.rs`, all `src/signals/*.rs` test modules
-
 ### ISSUE-005: Extract File Stat Distribution Helper
 
 - **Status**: Planned
@@ -182,6 +167,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-004: Add TestFixture Struct to Reduce Test Boilerplate
+
+- **Status**: Completed
+- **Description**: Created TestFixture struct to eliminate repetitive 5-line test setup pattern across all signal detector tests
+- **URL**: N/A
+- **Notes**:
+  - Added `TestFixture` struct to `src/signals/test_helpers.rs` with `new()`, `with_sensitive_defaults()`, `with_ci_defaults()` constructors
+  - Added `context()` and `context_with_window()` methods for creating `CommitContext` instances
+  - Refactored all 60 tests across 10 signal detector files to use TestFixture
+  - Removed deprecated `make_test_context()` function
+  - Net code reduction: 531 lines (833 deletions, 302 additions)
+  - All 78 tests pass, no new clippy warnings
 
 ### 2026-01-26 - ISSUE-003: Extract Z-Score Utility Function
 

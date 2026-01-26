@@ -55,27 +55,14 @@ pub(crate) fn check_size_outlier(stats: &Welford, value: f64, label: &str) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aliases::AliasMap;
-    use crate::allowlist::CIAllowlist;
-    use crate::baseline::BaselineStats;
-    use crate::sensitive_paths::SensitivePathConfig;
-    use crate::signals::test_helpers::*;
+    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
 
     #[test]
     fn size_outlier_detects_large_commits() {
         let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(1000, 50, 5, 14); // 1000 additions is way above mean of 100
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = SizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
@@ -105,17 +92,8 @@ mod tests {
 
         // Commit with 10000 additions - extreme outlier that would produce z > 3.0
         let commit = make_commit(10000, 50, 5, 14);
-        let aliases = AliasMap::default();
-        let all_baselines = BaselineStats::default();
-        let ci_allowlist = CIAllowlist::default();
-        let sensitive_paths = SensitivePathConfig::new();
-        let ctx = make_test_context(
-            &commit,
-            &aliases,
-            &all_baselines,
-            &ci_allowlist,
-            &sensitive_paths,
-        );
+        let fixture = TestFixture::new();
+        let ctx = fixture.context(&commit);
 
         let detector = SizeOutlierDetector;
         let signals = detector.detect(&ctx, &baseline);
