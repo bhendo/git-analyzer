@@ -64,7 +64,7 @@ Use bullet lists for simplicity and easy scanning.
 
 See `docs/anomaly_signals.md` for the complete signal reference.
 
-**Implemented (8 signals):**
+**Implemented (9 signals):**
 - `size_outlier` - Statistical outliers in commit size metrics
 - `off_hours` - Commits during unusual hours for the actor
 - `author_committer_mismatch` - Author/committer identity differences
@@ -73,3 +73,4 @@ See `docs/anomaly_signals.md` for the complete signal reference.
 - `file_ownership_anomaly` - Commits in unfamiliar directories
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
+- `merge_size_outlier` - Merge commits with unusual size characteristics

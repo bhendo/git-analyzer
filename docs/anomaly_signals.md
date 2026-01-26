@@ -105,18 +105,19 @@ Detects commits with a high ratio of binary files.
 - **Notes**: Single-file commits are excluded to avoid false positives; binary files identified by `-` values in git numstat output
 - **Research**: Binary files can hide malicious payloads and are harder to review; supply chain attacks often include compiled binaries or obfuscated artifacts
 
-## Planned Signals
-
-### High Priority
-
-#### merge_size_outlier
+### merge_size_outlier
 
 Detects merge commits with unusual size characteristics.
 
-- **Rationale**: Malicious changes can be hidden in large merge commits
-- **Trigger**: Merge commit (parents > 1) with size_outlier signal
-- **Weight**: Bonus weight when merge + size_outlier triggered
-- **Data**: Parents already available
+- **Trigger**: Commit is a merge (>1 parent) AND any size metric (additions, deletions, files_changed) is >2 z-scores above actor's mean
+- **Weight**:
+  - Formula: `max_zscore + 0.5` (merge bonus)
+  - Capped at 3.0
+  - Uses the highest z-score among all triggered metrics
+- **Notes**: Includes parent count in signal output; supports octopus merges (3+ parents); malicious changes are often hidden in large merge commits that receive less scrutiny
+- **Research**: Large merge commits are frequently rubber-stamped during code review; attackers may slip malicious changes into merge commits knowing they'll receive less attention
+
+## Planned Signals
 
 ### Medium Priority
 
@@ -189,6 +190,7 @@ These signals require expensive operations or external data:
 - `TIME_GAP_THRESHOLD_SECS`: 604,800 - Minimum gap (7 days) to trigger author_committer_time_gap
 - `BINARY_HEAVY_THRESHOLD`: 0.5 - Minimum binary file ratio (50%) to trigger binary_heavy
 - `MIN_FILES_FOR_BINARY_SIGNAL`: 2 - Minimum files in commit before binary_heavy can fire
+- `MERGE_SIZE_WEIGHT_BONUS`: 0.5 - Bonus weight added to merge commits with size outliers
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 

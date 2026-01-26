@@ -279,15 +279,16 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### SIG-012: Merge Size Outlier
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-26)
 - **Priority**: High
 - **Description**: Detect merge commits with unusual size characteristics
 - **Rationale**: Malicious changes can be hidden in large merge commits which are often rubber-stamped
 - **Implementation Details**:
   - Detect merge commits (parents > 1, already available)
-  - Apply size_outlier logic with bonus weight for merges
-  - Consider: merges from unknown branches more suspicious
-- **Signals to emit**: `merge_size_outlier` with parent count, size metrics
+  - Apply size_outlier logic with bonus weight (0.5) for merges
+  - Triggers when any size metric (additions, deletions, files) exceeds 2 z-scores
+  - Weight formula: `max_zscore + 0.5`, capped at 3.0
+- **Signals emitted**: `merge_size_outlier` with parent count, z-score, size metrics
 
 ### SIG-013: Deletion Ratio Spike
 

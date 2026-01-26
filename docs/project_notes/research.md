@@ -46,6 +46,7 @@ Based on research:
 | Critical | `file_ownership_anomaly` | ✅ Implemented | Core Anomalicious factor |
 | High | `author_committer_time_gap` | ✅ Implemented | Timestamp forensics |
 | High | `binary_heavy` | ✅ Implemented | Payload hiding |
+| High | `merge_size_outlier` | ✅ Implemented | Malicious changes hidden in large merges |
 | Medium | `message_anomaly` | Planned | Lower signal-to-noise |
 
 ### Research Sources
