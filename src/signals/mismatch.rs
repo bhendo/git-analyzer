@@ -10,6 +10,14 @@ use super::{CommitContext, SignalDetector};
 pub struct AuthorCommitterMismatchDetector;
 
 impl SignalDetector for AuthorCommitterMismatchDetector {
+    fn name(&self) -> &'static str {
+        "author_committer_mismatch"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits where author and committer differ"
+    }
+
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         // Normalize author and committer emails via aliases
         let author_email = ctx.aliases.canonical_email(&ctx.commit.author.email);

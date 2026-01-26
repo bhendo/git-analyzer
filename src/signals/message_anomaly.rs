@@ -42,6 +42,14 @@ const MESSAGE_SNIPPET_LENGTH: usize = 30;
 pub struct MessageAnomalyDetector;
 
 impl SignalDetector for MessageAnomalyDetector {
+    fn name(&self) -> &'static str {
+        "message_anomaly"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits with unusual message patterns"
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         let mut signals = Vec::new();
         let message = ctx.commit.message.trim();

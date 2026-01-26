@@ -12,6 +12,14 @@ pub const TIME_GAP_THRESHOLD_SECS: i64 = 604_800; // 7 days in seconds
 pub struct AuthorCommitterTimeGapDetector;
 
 impl SignalDetector for AuthorCommitterTimeGapDetector {
+    fn name(&self) -> &'static str {
+        "author_committer_time_gap"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect large gaps between author and committer timestamps"
+    }
+
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         let author_ts = match parse_timestamp(&ctx.commit.author_time) {
             Some(ts) => ts,

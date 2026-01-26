@@ -16,24 +16,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### ISSUE-008: Add Detector Registry Pattern for CLI Flags
-
-- **Status**: Planned
-- **Priority**: Low
-- **Description**: Implement a detector registry pattern to enable selective signal enabling/disabling via CLI flags
-- **Rationale**: Currently `default_detectors()` returns all 10 detectors hard-coded. Users may want to disable noisy signals or focus on specific ones.
-- **Implementation Details**:
-  - Add `DetectorRegistry` struct with registration mechanism
-  - Each detector registers with a name (e.g., "size_outlier", "off_hours")
-  - Add `DetectorRegistry::enabled(&self, names: &[&str]) -> Vec<Box<dyn SignalDetector>>` method
-  - Add `--disable-signal <name>` and `--enable-signal <name>` CLI flags
-  - Add `--list-signals` CLI flag to show available detectors with descriptions
-- **Trade-offs**:
-  - Pro: User flexibility, useful for tuning false positive rates
-  - Con: Additional complexity, only needed if users request it
-- **Decision**: Only implement if users request signal filtering capability
-- **Files Affected**: `src/signals/mod.rs`, `src/main.rs`, `src/scanner.rs`
-
 ### PERF-001: Single-Pass Streaming with Delayed Scoring
 
 - **Status**: Planned
@@ -121,6 +103,25 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-008: Add Detector Registry Pattern for CLI Flags
+
+- **Status**: Completed
+- **Description**: Implemented DetectorRegistry pattern with CLI flags for selective signal enabling/disabling
+- **URL**: N/A
+- **Notes**:
+  - Extended `SignalDetector` trait with `name()` and `description()` methods
+  - Added `DetectorRegistry` struct with `list()`, `filtered()`, `validate_names()` methods
+  - Added CLI flags: `--enable-signal`, `--disable-signal`, `--list-signals`
+  - `--list-signals` prints all 10 detectors with descriptions and exits
+  - Enable mode (whitelist): only specified signals run
+  - Disable mode (blacklist): all signals except specified run
+  - Validates signal names against registry, errors on unknown names
+  - Detects conflicts (same signal in both enable and disable lists)
+  - Added `enabled_signals` and `disabled_signals` fields to ScanConfig for reproducibility
+  - Bumped schema_version to "mvp-004"
+  - 5 new unit tests for DetectorRegistry
+  - All 83 tests pass
 
 ### 2026-01-26 - ISSUE-007: Replace Custom Timestamp Parsing with Chrono
 

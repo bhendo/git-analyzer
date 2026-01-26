@@ -75,6 +75,11 @@ Use bullet lists for simplicity and easy scanning.
 - `--output` - Output file path (stdout if omitted)
 - `--actor-top-commits` - Top N suspicious commits per actor profile (default: 5)
 - `--actor-ranking` - Actor ranking metric: "total_score" or "max_commit_score" (default: "total_score")
+- `--all-branches` - Scan all branches and refs instead of just HEAD
+- `--no-progress` - Disable progress bar output
+- `--enable-signal <NAME>` - Run only specified signals (can repeat, whitelist mode)
+- `--disable-signal <NAME>` - Disable specific signals (can repeat, blacklist mode)
+- `--list-signals` - List available signal detectors and exit
 
 ### Actor Aggregation
 
@@ -108,7 +113,7 @@ See `docs/anomaly_signals.md` for the complete signal reference.
 The signals code lives in `src/signals/` as a module directory (see ADR-007):
 
 **Core files:**
-- `src/signals/mod.rs` - SignalDetector trait, CommitContext struct, shared helpers, `default_detectors()` factory
+- `src/signals/mod.rs` - SignalDetector trait (with `name()`, `description()`, `detect()`), CommitContext struct, shared helpers, `default_detectors()` factory, `DetectorRegistry` struct
 - `src/signals/test_helpers.rs` - Shared test utilities (make_commit, make_baseline, etc.)
 
 **Detector files (one per signal):**

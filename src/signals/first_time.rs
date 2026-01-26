@@ -11,6 +11,14 @@ pub const MIN_FIRST_COMMIT_ZSCORE: f64 = 2.0;
 pub struct FirstTimeLargeChangeDetector;
 
 impl SignalDetector for FirstTimeLargeChangeDetector {
+    fn name(&self) -> &'static str {
+        "first_time_large_change"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect unusually large first commits from new contributors"
+    }
+
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         if ctx.first_commit_window == 0 {
             return vec![];

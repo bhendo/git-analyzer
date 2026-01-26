@@ -13,6 +13,14 @@ pub const MIN_FILES_FOR_BINARY_SIGNAL: usize = 2; // Minimum files to avoid sing
 pub struct BinaryHeavyDetector;
 
 impl SignalDetector for BinaryHeavyDetector {
+    fn name(&self) -> &'static str {
+        "binary_heavy"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits with high ratio of binary files"
+    }
+
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         let total_files = ctx.commit.files.len();
         if total_files < MIN_FILES_FOR_BINARY_SIGNAL {

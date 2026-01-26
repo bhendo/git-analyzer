@@ -11,7 +11,7 @@ use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary, ActorProfile, ActorCommitRef};
 use crate::sensitive_paths::SensitivePathConfig;
-use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats, extract_directory, OWNERSHIP_DIR_DEPTH};
+use crate::signals::{SignalDetector, CommitContext, non_ignored_size_stats, extract_directory, OWNERSHIP_DIR_DEPTH};
 
 /// Get the canonical actor key for a commit.
 ///
@@ -59,12 +59,13 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    /// Create a new Scanner with the given alias map, CI allowlist, and default detectors.
+    /// Create a new Scanner with the given alias map, CI allowlist, and detectors.
     pub fn new(
         aliases: AliasMap,
         ci_allowlist: CIAllowlist,
         first_commit_window: usize,
         sensitive_paths: SensitivePathConfig,
+        detectors: Vec<Box<dyn SignalDetector>>,
     ) -> Self {
         Self {
             baselines: BaselineStats::default(),
@@ -72,7 +73,7 @@ impl Scanner {
             ci_allowlist,
             first_commit_window,
             sensitive_paths,
-            detectors: default_detectors(),
+            detectors,
         }
     }
 

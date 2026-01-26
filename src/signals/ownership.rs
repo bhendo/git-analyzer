@@ -16,6 +16,14 @@ pub const MIN_COMMITS_FOR_OWNERSHIP: u64 = 5;
 pub struct FileOwnershipAnomalyDetector;
 
 impl SignalDetector for FileOwnershipAnomalyDetector {
+    fn name(&self) -> &'static str {
+        "file_ownership_anomaly"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits in unfamiliar directories for the actor"
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         // Require minimum commit history to establish baseline
         if baseline.total_commits() < MIN_COMMITS_FOR_OWNERSHIP {

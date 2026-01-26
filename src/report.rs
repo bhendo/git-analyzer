@@ -26,6 +26,10 @@ pub struct ScanConfig {
     pub actor_top_commits: usize,
     pub actor_ranking: String,
     pub all_branches: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub enabled_signals: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub disabled_signals: Vec<String>,
 }
 
 #[derive(Serialize)]

@@ -75,6 +75,16 @@ struct ScanArgs {
     /// Disable progress bar output.
     #[arg(long)]
     no_progress: bool,
+    /// Disable specific signal detectors (can be repeated).
+    #[arg(long = "disable-signal", value_name = "NAME")]
+    disable_signals: Vec<String>,
+    /// Enable only specific signal detectors (can be repeated).
+    /// When used, only the specified signals run (all others disabled).
+    #[arg(long = "enable-signal", value_name = "NAME")]
+    enable_signals: Vec<String>,
+    /// List available signal detectors and exit.
+    #[arg(long)]
+    list_signals: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -85,6 +95,21 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
+    use anyhow::bail;
+
+    // Handle --list-signals: print available signals and exit
+    if args.list_signals {
+        let registry = signals::DetectorRegistry::new();
+        println!("Available signal detectors:\n");
+        for (name, desc) in registry.list() {
+            println!("  {:<30} {}", name, desc);
+        }
+        println!("\nUsage:");
+        println!("  --enable-signal <name>   Run only specified signals (can repeat)");
+        println!("  --disable-signal <name>  Disable specific signals (can repeat)");
+        return Ok(());
+    }
+
     let generated_at_unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -99,7 +124,49 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     if let Some(path) = args.sensitive_paths.as_deref() {
         sensitive_paths.extend_from_path(path)?;
     }
-    let mut scanner = Scanner::new(aliases, ci_allowlist, args.first_commit_window, sensitive_paths);
+
+    // Validate signal names and check for conflicts
+    let registry = signals::DetectorRegistry::new();
+    let all_names: Vec<String> = args
+        .enable_signals
+        .iter()
+        .chain(args.disable_signals.iter())
+        .cloned()
+        .collect();
+    if !all_names.is_empty() {
+        if let Err(invalid) = registry.validate_names(&all_names) {
+            bail!(
+                "Unknown signal names: {}. Use --list-signals to see available.",
+                invalid.join(", ")
+            );
+        }
+    }
+
+    // Check for conflicts (same signal in both enable and disable)
+    let conflicts: Vec<&String> = args
+        .enable_signals
+        .iter()
+        .filter(|s| args.disable_signals.contains(s))
+        .collect();
+    if !conflicts.is_empty() {
+        bail!(
+            "Signal(s) cannot be both enabled and disabled: {}",
+            conflicts
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+
+    let detectors = registry.filtered(&args.enable_signals, &args.disable_signals);
+    let mut scanner = Scanner::new(
+        aliases,
+        ci_allowlist,
+        args.first_commit_window,
+        sensitive_paths,
+        detectors,
+    );
 
     // Build baselines (first pass)
     let spinner = progress::create_spinner("Building baselines", args.no_progress);
@@ -149,6 +216,8 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         actor_top_commits: args.actor_top_commits,
         actor_ranking: args.actor_ranking.clone(),
         all_branches: args.all_branches,
+        enabled_signals: args.enable_signals.clone(),
+        disabled_signals: args.disable_signals.clone(),
     };
 
     let stats = ScanStats {
@@ -159,7 +228,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     };
 
     let report = Report {
-        schema_version: "mvp-003".to_string(),
+        schema_version: "mvp-004".to_string(),
         version: "0.1.0".to_string(),
         generated_at_unix,
         repo: args.repo,

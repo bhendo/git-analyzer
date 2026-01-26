@@ -40,6 +40,8 @@ pub use time_gap::AuthorCommitterTimeGapDetector;
 // OWNERSHIP_DIR_DEPTH is used by scanner.rs
 pub use ownership::OWNERSHIP_DIR_DEPTH;
 
+// Re-export DetectorRegistry for CLI use
+
 const PACKAGE_MANAGER_IGNORES: [&str; 12] = [
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -127,6 +129,12 @@ pub struct CommitContext<'a> {
 
 /// Trait for implementing anomaly signal detectors.
 pub trait SignalDetector {
+    /// Returns the unique name of this detector (e.g., "size_outlier").
+    fn name(&self) -> &'static str;
+
+    /// Returns a human-readable description of what this detector does.
+    fn description(&self) -> &'static str;
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal>;
 }
 
@@ -210,6 +218,74 @@ pub fn default_detectors() -> Vec<Box<dyn SignalDetector>> {
     ]
 }
 
+/// Registry for managing and filtering signal detectors.
+pub struct DetectorRegistry {
+    detectors: Vec<Box<dyn SignalDetector>>,
+}
+
+impl DetectorRegistry {
+    /// Create a new registry with all default detectors.
+    pub fn new() -> Self {
+        Self {
+            detectors: default_detectors(),
+        }
+    }
+
+    /// List all available detectors with their names and descriptions.
+    pub fn list(&self) -> Vec<(&'static str, &'static str)> {
+        self.detectors
+            .iter()
+            .map(|d| (d.name(), d.description()))
+            .collect()
+    }
+
+    /// Filter detectors based on enable/disable lists.
+    ///
+    /// - If `enabled` is non-empty: only include those signals (whitelist mode)
+    /// - If `disabled` is non-empty: exclude those signals (blacklist mode)
+    /// - If both empty: return all detectors
+    pub fn filtered(self, enabled: &[String], disabled: &[String]) -> Vec<Box<dyn SignalDetector>> {
+        if !enabled.is_empty() {
+            // Whitelist mode: only include explicitly enabled signals
+            self.detectors
+                .into_iter()
+                .filter(|d| enabled.iter().any(|name| name == d.name()))
+                .collect()
+        } else if !disabled.is_empty() {
+            // Blacklist mode: exclude disabled signals
+            self.detectors
+                .into_iter()
+                .filter(|d| !disabled.iter().any(|name| name == d.name()))
+                .collect()
+        } else {
+            // Default: all detectors
+            self.detectors
+        }
+    }
+
+    /// Validate that all provided signal names are valid.
+    /// Returns `Ok(())` if all names are valid, or `Err(invalid_names)` if some are not.
+    pub fn validate_names(&self, names: &[String]) -> Result<(), Vec<String>> {
+        let valid: Vec<&str> = self.detectors.iter().map(|d| d.name()).collect();
+        let invalid: Vec<String> = names
+            .iter()
+            .filter(|n| !valid.contains(&n.as_str()))
+            .cloned()
+            .collect();
+        if invalid.is_empty() {
+            Ok(())
+        } else {
+            Err(invalid)
+        }
+    }
+}
+
+impl Default for DetectorRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,5 +313,84 @@ mod tests {
 
         // Deep path with depth 2
         assert_eq!(extract_directory("a/b/c/d/e.rs", 2), "a/b");
+    }
+
+    #[test]
+    fn registry_lists_all_detectors() {
+        let registry = DetectorRegistry::new();
+        let list = registry.list();
+        assert_eq!(list.len(), 10, "Should have 10 detectors");
+
+        // Verify all expected detector names are present
+        let names: Vec<&str> = list.iter().map(|(name, _)| *name).collect();
+        assert!(names.contains(&"size_outlier"));
+        assert!(names.contains(&"off_hours"));
+        assert!(names.contains(&"author_committer_mismatch"));
+        assert!(names.contains(&"first_time_large_change"));
+        assert!(names.contains(&"sensitive_path"));
+        assert!(names.contains(&"file_ownership_anomaly"));
+        assert!(names.contains(&"author_committer_time_gap"));
+        assert!(names.contains(&"binary_heavy"));
+        assert!(names.contains(&"merge_size_outlier"));
+        assert!(names.contains(&"message_anomaly"));
+    }
+
+    #[test]
+    fn registry_filters_disabled_detectors() {
+        let registry = DetectorRegistry::new();
+        let disabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
+        let detectors = registry.filtered(&[], &disabled);
+
+        assert_eq!(detectors.len(), 8, "Should have 8 detectors after disabling 2");
+
+        let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
+        assert!(!names.contains(&"size_outlier"));
+        assert!(!names.contains(&"off_hours"));
+        assert!(names.contains(&"author_committer_mismatch"));
+    }
+
+    #[test]
+    fn registry_filters_enabled_detectors() {
+        let registry = DetectorRegistry::new();
+        let enabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
+        let detectors = registry.filtered(&enabled, &[]);
+
+        assert_eq!(detectors.len(), 2, "Should have only 2 detectors when enabling 2");
+
+        let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
+        assert!(names.contains(&"size_outlier"));
+        assert!(names.contains(&"off_hours"));
+    }
+
+    #[test]
+    fn registry_validates_signal_names() {
+        let registry = DetectorRegistry::new();
+
+        // Valid names should pass
+        let valid = vec!["size_outlier".to_string(), "off_hours".to_string()];
+        assert!(registry.validate_names(&valid).is_ok());
+
+        // Invalid names should fail
+        let invalid = vec!["fake_signal".to_string(), "another_fake".to_string()];
+        let result = registry.validate_names(&invalid);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.contains(&"fake_signal".to_string()));
+        assert!(err.contains(&"another_fake".to_string()));
+
+        // Mixed valid and invalid should report only invalid
+        let mixed = vec!["size_outlier".to_string(), "fake_signal".to_string()];
+        let result = registry.validate_names(&mixed);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert!(err.contains(&"fake_signal".to_string()));
+    }
+
+    #[test]
+    fn registry_empty_filters_returns_all() {
+        let registry = DetectorRegistry::new();
+        let detectors = registry.filtered(&[], &[]);
+        assert_eq!(detectors.len(), 10, "Should return all detectors with empty filters");
     }
 }

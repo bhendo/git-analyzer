@@ -13,6 +13,14 @@ pub const MERGE_SIZE_WEIGHT_BONUS: f64 = 0.5; // Bonus weight for size outliers 
 pub struct MergeSizeOutlierDetector;
 
 impl SignalDetector for MergeSizeOutlierDetector {
+    fn name(&self) -> &'static str {
+        "merge_size_outlier"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect merge commits with unusual size characteristics"
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         // Only trigger on merge commits (more than 1 parent)
         if ctx.commit.parents.len() <= 1 {

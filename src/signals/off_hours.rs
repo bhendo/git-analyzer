@@ -12,6 +12,14 @@ pub const MIN_COMMITS_FOR_HOUR_SIGNAL: u64 = 20;
 pub struct OffHoursDetector;
 
 impl SignalDetector for OffHoursDetector {
+    fn name(&self) -> &'static str {
+        "off_hours"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits made during unusual hours for the actor"
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         let hour = match parse_hour(&ctx.commit.author_time) {
             Some(h) => h,

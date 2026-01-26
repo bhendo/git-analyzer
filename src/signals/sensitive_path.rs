@@ -11,6 +11,14 @@ use super::{CommitContext, SignalDetector};
 pub struct SensitivePathDetector;
 
 impl SignalDetector for SensitivePathDetector {
+    fn name(&self) -> &'static str {
+        "sensitive_path"
+    }
+
+    fn description(&self) -> &'static str {
+        "Detect commits that modify security-sensitive files"
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         if ctx.sensitive_paths.is_empty() {
             return vec![];
