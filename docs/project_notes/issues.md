@@ -109,6 +109,27 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Weight formula: `1.0 + 0.5 * log2(gap_days / 7)`, capped at 3.0
   - Useful for detecting rebased malicious commits or timestamp manipulation
 
+### 2026-01-23 - SIG-009: Size Outlier Signal
+
+- **Status**: Completed
+- **Description**: Detect commits where size metrics are statistical outliers for the actor
+- **URL**: N/A (MVP signal)
+- **Notes**:
+  - Checks additions, deletions, files_changed against per-actor baselines
+  - Triggers when value > 2 z-scores above actor's mean
+  - Weight is the z-score value itself
+  - Package manager lockfiles excluded from calculations (ADR-005)
+
+### 2026-01-23 - SIG-010: Off-Hours Signal
+
+- **Status**: Completed
+- **Description**: Detect commits made during unusual hours for the actor
+- **URL**: N/A (MVP signal)
+- **Notes**:
+  - Triggers when UTC hour accounts for ≤5% of actor's commits
+  - Requires ≥20 commits before signal can fire
+  - Weight: 1.0 standard, 1.5 if hour ratio ≤2%
+
 ## Tips
 
 - Keep descriptions brief (1-2 lines max)
@@ -242,3 +263,75 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Testing**: Each phase should maintain passing tests; add unit tests for new modules
 - **Related**: ADR-004
 - **Blocks**: SIG-001, SIG-002, SIG-003, SIG-004, SIG-006, PERF-001
+
+### SIG-011: Binary-Heavy Commits
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Detect commits with high ratio of binary files
+- **Rationale**: Binary files can hide malicious payloads and are harder to review
+- **Implementation Details**:
+  - Detect binary files via numstat "-" entries (already available in parser)
+  - Trigger on high binary-to-total file ratio
+  - Weight increases with total file count
+- **Signals to emit**: `binary_heavy` with binary count, total count, ratio
+
+### SIG-012: Merge Size Outlier
+
+- **Status**: Planned
+- **Priority**: High
+- **Description**: Detect merge commits with unusual size characteristics
+- **Rationale**: Malicious changes can be hidden in large merge commits which are often rubber-stamped
+- **Implementation Details**:
+  - Detect merge commits (parents > 1, already available)
+  - Apply size_outlier logic with bonus weight for merges
+  - Consider: merges from unknown branches more suspicious
+- **Signals to emit**: `merge_size_outlier` with parent count, size metrics
+
+### SIG-013: Deletion Ratio Spike
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Detect high deletions-to-additions ratio for the actor
+- **Rationale**: Unusual deletion patterns may indicate data exfiltration prep or sabotage
+- **Implementation Details**:
+  - Track per-actor deletion ratio baseline
+  - Trigger on z-score against actor history or absolute threshold
+  - Data already available (additions/deletions)
+- **Signals to emit**: `deletion_ratio_spike` with ratio, baseline comparison
+
+### SIG-014: Extension Anomaly
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Detect unusual file extensions for the actor
+- **Rationale**: Actor who normally edits `.js` files suddenly editing `.sh` or `.yml` is notable
+- **Implementation Details**:
+  - Build per-actor extension distribution during baseline phase
+  - Trigger when commit touches extensions actor rarely/never uses
+  - Weight based on how unusual the extension is for the actor
+- **Signals to emit**: `extension_anomaly` with unusual extensions, actor's typical extensions
+
+### SIG-015: Directory Scatter
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: Detect unusually high number of top-level directories changed
+- **Rationale**: Commits touching many unrelated areas may indicate broad unauthorized changes
+- **Implementation Details**:
+  - Track per-actor directory scatter baseline (directories per commit)
+  - Trigger on z-score against actor baseline
+  - File paths already collected
+- **Signals to emit**: `directory_scatter` with directory count, actor baseline
+
+### SIG-016: Rename/Copy Spike
+
+- **Status**: Planned
+- **Priority**: Low
+- **Description**: Detect mass renames or copies in a single commit
+- **Rationale**: Can be used to obscure malicious changes among legitimate restructuring
+- **Implementation Details**:
+  - Requires `git log --name-status` and parsing R/C entries
+  - Trigger on threshold rename/copy count
+  - Consider: renames that change file extensions more suspicious
+- **Signals to emit**: `rename_copy_spike` with rename count, copy count
