@@ -9,6 +9,7 @@ use crate::allowlist::CIAllowlist;
 use crate::baseline::BaselineStats;
 use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary};
+use crate::sensitive_paths::SensitivePathConfig;
 use crate::signals::{SignalDetector, CommitContext, default_detectors, non_ignored_size_stats};
 
 /// Get the canonical actor key for a commit.
@@ -26,17 +27,24 @@ pub struct Scanner {
     pub aliases: AliasMap,
     pub ci_allowlist: CIAllowlist,
     pub first_commit_window: usize,
+    pub sensitive_paths: SensitivePathConfig,
     detectors: Vec<Box<dyn SignalDetector>>,
 }
 
 impl Scanner {
     /// Create a new Scanner with the given alias map, CI allowlist, and default detectors.
-    pub fn new(aliases: AliasMap, ci_allowlist: CIAllowlist, first_commit_window: usize) -> Self {
+    pub fn new(
+        aliases: AliasMap,
+        ci_allowlist: CIAllowlist,
+        first_commit_window: usize,
+        sensitive_paths: SensitivePathConfig,
+    ) -> Self {
         Self {
             baselines: BaselineStats::default(),
             aliases,
             ci_allowlist,
             first_commit_window,
+            sensitive_paths,
             detectors: default_detectors(),
         }
     }
@@ -59,6 +67,13 @@ impl Scanner {
                 self.baselines
                     .update_size(actor_key.as_ref(), stats.additions, stats.deletions, stats.files_changed);
             }
+
+            // Track sensitive path touches
+            let has_sensitive = commit.files.iter().any(|f| self.sensitive_paths.matches(&f.path));
+            if has_sensitive {
+                self.baselines.update_sensitive_touch(actor_key.as_ref());
+            }
+
             if self.first_commit_window > 0 {
                 let non_ignored_changes = stats.additions + stats.deletions;
                 if non_ignored_changes == 0 {
@@ -142,6 +157,7 @@ impl Scanner {
             first_commit_window: self.first_commit_window,
             actor_commits_remaining,
             non_ignored: non_ignored_size_stats(commit),
+            sensitive_paths: &self.sensitive_paths,
         };
 
         let mut signals = Vec::new();

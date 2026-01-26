@@ -75,6 +75,19 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Added `--ci-allowlist` CLI flag for custom bot emails
   - 7 new tests covering detection, filtering, and weight tiers
 
+### 2026-01-26 - SIG-003: Sensitive Path Touches Signal
+
+- **Status**: Completed
+- **Description**: Detect commits that modify security-sensitive files (CI configs, dependency manifests, credentials, build scripts)
+- **URL**: N/A
+- **Notes**:
+  - Added `sensitive_paths.rs` with SensitiveCategory enum and SensitivePathConfig
+  - Default patterns for CI/CD (1.0), Dependencies (0.5), Credentials (1.0), Build Scripts (1.0)
+  - Weight formula: base_weight + rarity_bonus (up to 2.0 for rare sensitive touches)
+  - Added `--sensitive-paths` CLI flag for custom patterns file (format: `pattern:category`)
+  - Tracks per-actor sensitive touch rate for rarity bonus calculation
+  - 4 new unit tests + 7 sensitive_paths module tests
+
 ## Tips
 
 - Keep descriptions brief (1-2 lines max)
@@ -89,7 +102,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### SIG-002: First-Time Contributor with Large Changes
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-26)
 - **Priority**: High
 - **Description**: Flag actors whose first commit(s) are unusually large or touch sensitive areas
 - **Rationale**: Compromised credentials or malicious insiders often make significant changes early. Legitimate new contributors typically start small.
@@ -102,19 +115,10 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ### SIG-003: Sensitive Path Touches
 
-- **Status**: Planned
+- **Status**: Completed (2026-01-26)
 - **Priority**: Critical (Research-validated)
 - **Description**: Detect commits that modify security-sensitive files or directories
-- **Rationale**: Attackers target CI configs, dependency manifests, credentials, and build scripts to establish persistence or inject malicious code.
-- **Implementation Details**:
-  - Default sensitive patterns:
-    - CI/CD: `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`
-    - Dependencies: `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
-    - Credentials: `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
-    - Build scripts: `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
-  - Support user-provided patterns file (`--sensitive-paths`)
-  - Weight by how unusual it is for the actor to touch these paths
-- **Signals to emit**: `sensitive_path` with matched pattern, path, and actor's historical touch rate
+- **Notes**: See completed work entry above
 
 ### SIG-007: File Ownership Anomaly
 

@@ -48,23 +48,27 @@ Detects unusually large changes made within an actor's first N commits.
 - **Notes**: Package manager lockfiles excluded; compares against all actors' first commits, not just the individual
 - **Research**: "Contributor trust" is a core Anomalicious factor
 
-## Planned Signals
-
-### Critical Priority
-
-#### sensitive_path (SIG-003)
+### sensitive_path
 
 Detects commits that modify security-sensitive files or directories.
 
-- **Rationale**: Attackers specifically target CI configs and dependency files. This is a core Anomalicious factor ("sensitive files") and the #1 attack vector in recent supply chain attacks.
+- **Trigger**: Commit modifies files matching sensitive path patterns
 - **Default patterns**:
-  - CI/CD: `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`
-  - Dependencies: `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
-  - Credentials: `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
-  - Build scripts: `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
-- **CLI flags**: `--sensitive-paths` for user-provided patterns file
-- **Weight**: Fixed weight per sensitive path group; higher if actor rarely touches these paths
-- **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files
+  - CI/CD (base weight 1.0): `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`, `.travis.yml`
+  - Dependencies (base weight 0.5): `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
+  - Credentials (base weight 1.0): `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
+  - Build scripts (base weight 1.0): `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
+- **Weight formula**:
+  - `weight = base_weight + rarity_bonus`
+  - rarity_bonus: +1.0 if actor's sensitive touch rate < 5%, +0.5 if < 10%, else 0.0
+  - Final range: 0.5 to 2.0
+- **CLI flags**: `--sensitive-paths` for user-provided patterns file (format: `pattern:category` per line)
+- **Notes**: Categories are ci_cd, credentials, build_script, dependency
+- **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; core Anomalicious factor
+
+## Planned Signals
+
+### Critical Priority
 
 #### file_ownership_anomaly (NEW)
 

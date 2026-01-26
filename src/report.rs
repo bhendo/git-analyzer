@@ -19,6 +19,7 @@ pub struct ScanConfig {
     pub threshold: f64,
     pub first_commit_window: usize,
     pub aliases: Option<String>,
+    pub sensitive_paths: Option<String>,
     pub output: Option<String>,
 }
 

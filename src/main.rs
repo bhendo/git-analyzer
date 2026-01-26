@@ -6,6 +6,7 @@ mod baseline;
 mod aliases;
 mod allowlist;
 mod report;
+mod sensitive_paths;
 mod signals;
 mod snapshot;
 mod scanner;
@@ -14,6 +15,7 @@ use aliases::AliasMap;
 use allowlist::CIAllowlist;
 use report::{Report, ScanConfig, ScanStats};
 use scanner::Scanner;
+use sensitive_paths::SensitivePathConfig;
 
 #[derive(Parser)]
 #[command(name = "git-analyzer")]
@@ -54,6 +56,9 @@ struct ScanArgs {
     /// Path to a newline-delimited file of CI/bot emails to allowlist.
     #[arg(long)]
     ci_allowlist: Option<String>,
+    /// Path to a file defining additional sensitive path patterns.
+    #[arg(long)]
+    sensitive_paths: Option<String>,
     /// Optional output path for the JSON report (stdout if omitted).
     #[arg(long)]
     output: Option<String>,
@@ -77,7 +82,11 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     if let Some(path) = args.ci_allowlist.as_deref() {
         ci_allowlist.extend_from_path(path)?;
     }
-    let mut scanner = Scanner::new(aliases, ci_allowlist, args.first_commit_window);
+    let mut sensitive_paths = SensitivePathConfig::with_defaults();
+    if let Some(path) = args.sensitive_paths.as_deref() {
+        sensitive_paths.extend_from_path(path)?;
+    }
+    let mut scanner = Scanner::new(aliases, ci_allowlist, args.first_commit_window, sensitive_paths);
 
     // Build baselines (first pass)
     let scanned_commits = scanner.build_baselines(
@@ -102,6 +111,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         threshold: args.threshold,
         first_commit_window: args.first_commit_window,
         aliases: args.aliases.clone(),
+        sensitive_paths: args.sensitive_paths.clone(),
         output: args.output.clone(),
     };
 

@@ -49,11 +49,21 @@ pub struct SizeStats {
 pub struct ActorBaseline {
     pub size: SizeStats,
     pub hourly_histogram: [u64; 24],
+    pub sensitive_path_touches: u64,
 }
 
 impl ActorBaseline {
     pub fn total_commits(&self) -> u64 {
         self.hourly_histogram.iter().sum()
+    }
+
+    /// Returns the ratio of commits that touched sensitive paths.
+    pub fn sensitive_touch_rate(&self) -> f64 {
+        let total = self.total_commits();
+        if total == 0 {
+            return 0.0;
+        }
+        self.sensitive_path_touches as f64 / total as f64
     }
 }
 
@@ -117,6 +127,15 @@ impl BaselineStats {
     #[allow(dead_code)]
     pub fn actor_count(&self) -> usize {
         self.actors.len()
+    }
+
+    /// Increment the sensitive path touch count for an actor.
+    pub fn update_sensitive_touch(&mut self, actor: &str) {
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
+        baseline.sensitive_path_touches += 1;
     }
 }
 
