@@ -16,23 +16,6 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Planned Work
 
-### ISSUE-007: Consider Replacing Custom Timestamp Parsing with Chrono
-
-- **Status**: Planned
-- **Priority**: Low
-- **Description**: Evaluate replacing custom ISO 8601 timestamp parsing with the chrono crate
-- **Rationale**: Custom `parse_timestamp()` in baseline.rs is ~55 lines handling leap years and timezone offsets. Chrono handles more edge cases (DST, etc.) and is widely trusted.
-- **Implementation Details**:
-  - Add `chrono` dependency (evaluate size impact on binary)
-  - Replace `parse_timestamp()` and `parse_hour()` with chrono equivalents
-  - Remove `days_since_epoch()` and `parse_digits()` helper functions
-  - Verify all existing timestamp tests pass
-- **Trade-offs**:
-  - Pro: Simpler code, handles more edge cases, battle-tested
-  - Con: Adds ~500KB to binary size, external dependency
-- **Decision**: Optional - current implementation is correct and tested. Only proceed if encountering edge cases or if binary size is not a concern.
-- **Files Affected**: `src/baseline.rs`, `Cargo.toml`
-
 ### ISSUE-008: Add Detector Registry Pattern for CLI Flags
 
 - **Status**: Planned
@@ -138,6 +121,20 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
 
 ## Completed Work
+
+### 2026-01-26 - ISSUE-007: Replace Custom Timestamp Parsing with Chrono
+
+- **Status**: Completed
+- **Description**: Replaced ~114 lines of custom ISO 8601 timestamp parsing with the chrono crate
+- **URL**: N/A
+- **Notes**:
+  - Added `chrono = { version = "0.4", default-features = false, features = ["std"] }` dependency
+  - Replaced `parse_timestamp()` (54 lines) with 4-line chrono equivalent
+  - Replaced `parse_hour()` (18 lines) with 4-line chrono equivalent
+  - Removed `parse_digits()` and `days_since_epoch()` helper functions (42 lines)
+  - Net code reduction: ~104 lines
+  - All 78 tests pass with no changes to assertions
+  - Binary size: 1.5 MB (release build)
 
 ### 2026-01-26 - ISSUE-006: Add SizeMetrics Struct for Grouped Size Checks
 

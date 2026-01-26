@@ -1,3 +1,4 @@
+use chrono::{DateTime, Timelike};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Default, Clone)]
@@ -188,126 +189,17 @@ impl BaselineStats {
 }
 
 pub(crate) fn parse_hour(value: &str) -> Option<usize> {
-    let bytes = value.as_bytes();
-    let t_pos = bytes.iter().position(|b| *b == b'T')?;
-    if t_pos + 2 >= bytes.len() {
-        return None;
-    }
-    let h1 = bytes[t_pos + 1];
-    let h2 = bytes[t_pos + 2];
-    if !h1.is_ascii_digit() || !h2.is_ascii_digit() {
-        return None;
-    }
-    let hour = (h1 - b'0') * 10 + (h2 - b'0');
-    if hour < 24 {
-        Some(hour as usize)
-    } else {
-        None
-    }
-}
-
-/// Parse a sequence of ASCII digit bytes into a u32.
-fn parse_digits(bytes: &[u8]) -> Option<u32> {
-    let mut result = 0u32;
-    for &b in bytes {
-        if !b.is_ascii_digit() {
-            return None;
-        }
-        result = result * 10 + (b - b'0') as u32;
-    }
-    Some(result)
-}
-
-/// Compute days since Unix epoch (1970-01-01) for a given date.
-/// Handles leap years correctly.
-fn days_since_epoch(year: i64, month: i64, day: i64) -> Option<i64> {
-    if month < 1 || month > 12 || day < 1 || day > 31 {
-        return None;
-    }
-
-    // Days in each month (non-leap year)
-    const DAYS_BEFORE_MONTH: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-
-    let is_leap = |y: i64| -> bool { (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 };
-
-    // Count leap years from 1970 to year-1
-    let leap_years = |y: i64| -> i64 {
-        if y <= 1970 {
-            return 0;
-        }
-        let y = y - 1;
-        let base = 1969;
-        (y / 4 - base / 4) - (y / 100 - base / 100) + (y / 400 - base / 400)
-    };
-
-    let years_since_epoch = year - 1970;
-    let mut days = years_since_epoch * 365 + leap_years(year);
-    days += DAYS_BEFORE_MONTH[(month - 1) as usize];
-    days += day - 1;
-
-    // Add leap day if after Feb in a leap year
-    if month > 2 && is_leap(year) {
-        days += 1;
-    }
-
-    Some(days)
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|dt| dt.hour() as usize)
 }
 
 /// Parse ISO 8601 timestamp to Unix seconds.
 /// Supports formats: 2024-01-01T14:00:00Z, 2024-01-01T14:00:00+00:00
 pub fn parse_timestamp(value: &str) -> Option<i64> {
-    let bytes = value.as_bytes();
-    if bytes.len() < 19 {
-        return None;
-    }
-
-    // Validate separators
-    if bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' || bytes[13] != b':' || bytes[16] != b':' {
-        return None;
-    }
-
-    // Parse year, month, day, hour, minute, second
-    let year = parse_digits(&bytes[0..4])? as i64;
-    let month = parse_digits(&bytes[5..7])? as i64;
-    let day = parse_digits(&bytes[8..10])? as i64;
-    let hour = parse_digits(&bytes[11..13])? as i64;
-    let minute = parse_digits(&bytes[14..16])? as i64;
-    let second = parse_digits(&bytes[17..19])? as i64;
-
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-
-    // Convert to Unix timestamp
-    let days = days_since_epoch(year, month, day)?;
-    let mut secs = days * 86400 + hour * 3600 + minute * 60 + second;
-
-    // Parse timezone offset if present
-    if bytes.len() > 19 {
-        if bytes[19] == b'Z' {
-            // UTC, no adjustment needed
-        } else if bytes[19] == b'+' || bytes[19] == b'-' {
-            if bytes.len() < 22 {
-                return None;
-            }
-            let offset_h = parse_digits(&bytes[20..22])? as i64;
-            let offset_m = if bytes.len() >= 25 && bytes[22] == b':' {
-                parse_digits(&bytes[23..25]).unwrap_or(0) as i64
-            } else if bytes.len() >= 24 {
-                parse_digits(&bytes[22..24]).unwrap_or(0) as i64
-            } else {
-                0
-            };
-            let offset_secs = offset_h * 3600 + offset_m * 60;
-            secs = if bytes[19] == b'+' {
-                secs - offset_secs
-            } else {
-                secs + offset_secs
-            };
-        }
-    }
-
-    Some(secs)
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|dt| dt.timestamp())
 }
 
 #[cfg(test)]
