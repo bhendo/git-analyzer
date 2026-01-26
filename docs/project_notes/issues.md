@@ -129,6 +129,18 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 
 ## Completed Work
 
+### 2026-01-26 - ISSUE-001: Cap Signal Weights at 3.0
+
+- **Status**: Completed
+- **Description**: Capped `size_outlier` and `first_time_large_change` signal weights at 3.0 to prevent unbounded z-scores from dominating total scores
+- **URL**: N/A
+- **Notes**:
+  - Modified `check_size_outlier()` in `src/signals.rs` to use `zscore.min(3.0)`
+  - Modified `FirstTimeLargeChangeDetector::detect()` to use `zscore.min(3.0)`
+  - Raw z-score still visible in signal's `value` field (e.g., `z=7.42`)
+  - Added `size_outlier_weight_capped` and `first_time_large_change_weight_capped` tests
+  - Related: ADR-006
+
 ### 2026-01-23 - MVP-001: Define CLI interface and JSON report schema
 
 - **Status**: Completed

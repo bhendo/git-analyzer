@@ -189,3 +189,50 @@ Each decision should include:
 - ✅ Maintains visibility into lockfile changes via commit summaries
 - ❌ Size-based baselines exclude some real change volume
 - ❌ May under-weight commits dominated by lockfile churn plus small code changes
+
+### ADR-006: Cap All Signal Weights at 3.0 (2026-01-26)
+
+**Context:**
+
+- Signal weights are summed to produce a commit's total suspicion score
+- Most signals use fixed weights or log-scaled formulas capped at 3.0
+- However, `size_outlier` and `first_time_large_change` use raw z-scores as weights with no cap
+- Commit sizes follow heavy-tailed distributions, so z-scores of 5-10+ are common for large commits
+- A single large commit can produce multiple `size_outlier` signals (additions, deletions, files_changed), each with high z-scores
+- This causes size-based signals to dominate total scores, drowning out other meaningful signals
+
+**Decision:**
+
+- Cap all signal weights at 3.0, including `size_outlier` and `first_time_large_change`
+- The raw z-score is still included in the signal's `value` field for transparency
+- Weight formula for z-score signals becomes: `min(zscore, 3.0)`
+
+**Research Support:**
+
+The 3.0 cap is grounded in established statistical and ML research:
+
+1. **3-Sigma Rule**: The three-sigma rule is a widely accepted heuristic where z > 3 represents a "critical anomaly" (99.7% of normally distributed data falls within 3σ). Beyond this threshold, we have high statistical confidence the value is anomalous - additional z-score magnitude provides diminishing diagnostic value.
+
+2. **Ensemble Detector Fairness**: Research on combining multiple anomaly detectors shows that unbounded scores from one detector cause it to "dominate" the ensemble, "limiting effective utilization of diversity." Normalizing to a common bounded range before combination is standard practice.
+
+3. **Actionable Thresholds**: IT operations research classifies z > 3σ as "critical anomaly" - beyond this level, additional severity gradations don't change the response (investigate immediately).
+
+See `docs/project_notes/research.md` for full citations.
+
+**Alternatives Considered:**
+
+- Keep uncapped z-scores, adjust downstream ranking -> Rejected: complicates interpretation and comparison
+- Use log-scaled z-scores (e.g., `1 + log2(z)`) -> Rejected: adds complexity; cap is simpler and consistent with other signals
+- Cap at different values per signal type -> Rejected: inconsistent; harder to reason about relative importance
+- Normalize scores post-hoc -> Rejected: loses interpretability of individual signal weights
+- Cap at 2.0 (major anomaly threshold) -> Rejected: too aggressive; 3.0 captures "critical" level
+
+**Consequences:**
+
+- ✅ Consistent weight range (0.5–3.0) across all signals
+- ✅ Prevents any single signal type from dominating total scores
+- ✅ Grounded in established 3-sigma statistical convention
+- ✅ Easier to reason about relative signal importance
+- ✅ Raw z-scores still visible in signal value for analyst review
+- ❌ Extreme outliers (z=10 vs z=5) get same weight; differentiation only via value field
+- ❌ May reduce sensitivity to truly exceptional size anomalies (mitigated by value transparency)

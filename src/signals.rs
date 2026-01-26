@@ -121,7 +121,7 @@ fn check_size_outlier(stats: &Welford, value: f64, label: &str) -> Option<Signal
     Some(Signal {
         signal_type: "size_outlier".to_string(),
         value: format!("{label}={value:.0} z={zscore:.2}"),
-        weight: zscore,
+        weight: zscore.min(3.0),
     })
 }
 
@@ -243,7 +243,7 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
         vec![Signal {
             signal_type: "first_time_large_change".to_string(),
             value: format!("total_changes={total_changes:.0} z={zscore:.2}"),
-            weight: zscore,
+            weight: zscore.min(3.0),
         }]
     }
 }
@@ -696,6 +696,38 @@ mod tests {
     }
 
     #[test]
+    fn size_outlier_weight_capped() {
+        // Create baseline with very low stddev to produce high z-score
+        let mut baseline = ActorBaseline::default();
+        // All samples at exactly 100, producing near-zero stddev
+        for _ in 0..30 {
+            baseline.size.additions.update(100.0);
+            baseline.size.deletions.update(50.0);
+            baseline.size.files_changed.update(5.0);
+            baseline.hourly_histogram[14] += 1;
+        }
+        // Add tiny variance so stddev is non-zero but very small
+        baseline.size.additions.update(101.0);
+
+        // Commit with 10000 additions - extreme outlier that would produce z > 3.0
+        let commit = make_commit(10000, 50, 5, 14);
+        let aliases = AliasMap::default();
+        let all_baselines = BaselineStats::default();
+        let ci_allowlist = CIAllowlist::default();
+        let sensitive_paths = SensitivePathConfig::new();
+        let ctx = make_test_context(&commit, &aliases, &all_baselines, &ci_allowlist, &sensitive_paths);
+
+        let detector = SizeOutlierDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert!(!signals.is_empty());
+        let signal = signals.iter().find(|s| s.value.contains("additions")).unwrap();
+        // z-score should be very high (displayed in value), but weight should be capped at 3.0
+        assert!(signal.weight <= 3.0, "Weight should be capped at 3.0, got {}", signal.weight);
+        assert!((signal.weight - 3.0).abs() < 0.01, "Weight should be exactly 3.0 for extreme outliers");
+    }
+
+    #[test]
     fn off_hours_detects_unusual_time() {
         let baseline = make_baseline_with_commits(30, 14); // all commits at 14:00
         let commit = make_commit(100, 50, 5, 3); // commit at 3:00 AM
@@ -979,6 +1011,44 @@ mod tests {
         let signals = detector.detect(&ctx, &baseline);
 
         assert_eq!(signals.len(), 1);
+    }
+
+    #[test]
+    fn first_time_large_change_weight_capped() {
+        // Create baseline with very low stddev to produce high z-score
+        let baseline = make_baseline_with_commits(30, 14);
+        let commit = make_commit(50000, 10000, 5, 14); // Extremely large commit
+        let aliases = AliasMap::default();
+        let mut all_baselines = BaselineStats::default();
+        // Create first commit stats with very tight distribution
+        for _ in 0..30 {
+            all_baselines.update_first_commit_changes(15);
+        }
+        // Add tiny variance so stddev is non-zero but very small
+        all_baselines.update_first_commit_changes(16);
+
+        let ci_allowlist = CIAllowlist::default();
+        let sensitive_paths = SensitivePathConfig::new();
+        let ctx = CommitContext {
+            commit: &commit,
+            actor_key: "test@example.com",
+            aliases: &aliases,
+            all_baselines: &all_baselines,
+            ci_allowlist: &ci_allowlist,
+            first_commit_window: 3,
+            actor_commits_remaining: 2,
+            non_ignored: non_ignored_size_stats(&commit),
+            sensitive_paths: &sensitive_paths,
+        };
+
+        let detector = FirstTimeLargeChangeDetector;
+        let signals = detector.detect(&ctx, &baseline);
+
+        assert_eq!(signals.len(), 1);
+        let signal = &signals[0];
+        // z-score should be very high (displayed in value), but weight should be capped at 3.0
+        assert!(signal.weight <= 3.0, "Weight should be capped at 3.0, got {}", signal.weight);
+        assert!((signal.weight - 3.0).abs() < 0.01, "Weight should be exactly 3.0 for extreme outliers");
     }
 
     #[test]
