@@ -64,10 +64,11 @@ Use bullet lists for simplicity and easy scanning.
 
 **Scan command flags:**
 - `--repo` - Path to git repository (default: ".")
-- `--since` - Lower bound for commit timestamps
+- `--since` - Lower bound for commit timestamps. Baselines shrink to the window, and `new_author` does not run
 - `--until` - Upper bound for commit timestamps
 - `--top` - Number of top suspicious commits (default: 200)
-- `--threshold` - Minimum score for inclusion (default: 3.0)
+- `--threshold` - Minimum score for inclusion (default: 3.0); `0` lists every commit
+- `--min-signal-kinds` - Different kinds of evidence a commit needs before it is reported (default: 2; `1` reports on the score alone; lowered with a warning when the active signals cover fewer kinds) (added 2026-12-21, ADR-010)
 - `--first-commit-window` - First N commits treated as "first-time" (default: 3)
 - `--aliases` - Path to alias file mapping identities
 - `--ci-allowlist` - Path to CI/bot email allowlist
@@ -75,7 +76,8 @@ Use bullet lists for simplicity and easy scanning.
 - `--output` - Output file path (stdout if omitted)
 - `--actor-top-commits` - Top N suspicious commits per actor profile (default: 5)
 - `--actor-ranking` - Actor ranking metric: "total_score" or "max_commit_score" (default: "total_score")
-- `--all-branches` - Scan all branches and refs instead of just HEAD
+- `--all-branches` - Scan all branches and refs instead of just HEAD. Cherry-picked copies of a change are then scored once; a copy must have the same content as its original (ADR-011)
+- `--keep-copies` - With `--all-branches`, score every copy separately (added 2026-12-21)
 - `--no-merge-diff` - Do not compute what each merge commit itself introduced; merges then show no files (use with git older than 2.36, a read-only repository, or when re-merging is too slow)
 - `--no-progress` - Disable progress bar output
 - `--enable-signal <NAME>` - Run only specified signals (can repeat, whitelist mode)
@@ -97,25 +99,30 @@ See `docs/anomaly_signals.md` "Actor Aggregation" section for full details.
 
 See `docs/anomaly_signals.md` for the complete signal reference.
 
-**Implemented (11 signals):**
+**Implemented (14 signals):**
 - `size_outlier` - Statistical outliers in commit size metrics
 - `off_hours` - Commits during unusual hours for the actor
 - `author_committer_mismatch` - Author/committer identity differences
 - `first_time_large_change` - Large commits from new contributors
-- `sensitive_path` - Commits touching CI/CD, credentials, build files
+- `sensitive_path` - Commits touching CI/CD, credentials, build files, dependency manifests, editor task files; rarity judged against the repository since 2026-12-21 (ADR-012)
 - `file_ownership_anomaly` - Commits in directories the actor had not touched before that commit
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
 - `merge_size_outlier` - Merge commits whose own content (not the merged branch's) is unusually large
 - `message_anomaly` - Commits with unusual message patterns (short, generic, length deviation)
 - `unsigned_commit_anomaly` - Unsigned commits from identities that normally sign (added 2026-12-18)
+- `commit_older_than_parent` - Commits dated more than a day before their own parent (added 2026-12-21)
+- `tag_only_commit` - Tags pointing at a commit on no branch (added 2026-12-21)
+- `new_author` - Adds weight to other evidence when the author first appeared within 30 days; never fires alone; does not run with `--since` (added 2026-12-21)
+
+**Kinds of evidence** (a commit needs two to be reported, ADR-010): size, content, target, location, identity, signing, dates, timing, message, refs, tenure. `git-analyzer scan --list-signals` shows each signal's kind.
 
 ### Signals Module Structure
 
 The signals code lives in `src/signals/` as a module directory (see ADR-007):
 
 **Core files:**
-- `src/signals/mod.rs` - SignalDetector trait (with `name()`, `description()`, `detect()`), CommitContext struct, shared helpers, `default_detectors()` factory, `DetectorRegistry` struct
+- `src/signals/mod.rs` - SignalDetector trait (`name()`, `description()`, `kind()`, `detect()`, and the optional `corroborates()` and `applies_to_copies()`), `SignalKind`, CommitContext and CommitPosition structs, shared helpers, `default_detectors()` factory, `DetectorRegistry` struct
 - `src/signals/test_helpers.rs` - Shared test utilities (make_commit, make_baseline, etc.)
 
 **Detector files (one per signal):**
@@ -132,25 +139,34 @@ The signals code lives in `src/signals/` as a module directory (see ADR-007):
 | `merge_size_outlier` | `src/signals/merge_outlier.rs` | `MERGE_SIZE_WEIGHT_BONUS` |
 | `message_anomaly` | `src/signals/message_anomaly.rs` | `MIN_MESSAGE_LENGTH`, `GENERIC_LARGE_COMMIT_ZSCORE`, `MIN_MESSAGE_LENGTH_ZSCORE`, `MIN_COMMITS_FOR_LENGTH_SIGNAL` |
 | `unsigned_commit_anomaly` | `src/signals/unsigned.rs` | `SIGNED_RATE_THRESHOLD`, `MIN_COMMITS_FOR_SIGNING_SIGNAL` |
+| `commit_older_than_parent` | `src/signals/older_than_parent.rs` | `OLDER_THAN_PARENT_TOLERANCE_SECS`, `LONG_BACKDATE_DAYS` |
+| `tag_only_commit` | `src/signals/tag_only.rs` | (none; tags come from `src/refs.rs`) |
+| `new_author` | `src/signals/new_author.rs` | `NEW_AUTHOR_DAYS`, `VERY_NEW_AUTHOR_DAYS` |
+
+`sensitive_path` also has `OUTSIDER_SHARE`, `OUTSIDER_MAX_EDITS`, `OCCASIONAL_SHARE`, `OCCASIONAL_MAX_EDITS`; its default patterns are `DEFAULT_PATTERNS` in `src/sensitive_paths.rs`.
 
 **Adding a new signal:**
-1. Create `src/signals/new_signal.rs` with detector struct + SignalDetector impl + tests
+1. Create `src/signals/new_signal.rs` with detector struct + SignalDetector impl + tests. Choose its `kind()` by asking which existing signals fire with it for one ordinary reason; those share a kind
 2. Add `mod new_signal;` to `src/signals/mod.rs`
 3. Add `pub use new_signal::NewSignalDetector;` to re-exports
 4. Register in `default_detectors()` function
 5. Update the detector counts in the registry tests in `src/signals/mod.rs`
 6. Add a case to `tests/e2e.rs` so the signal is exercised through both scanner passes
+7. Run `uv run eval/known_bad.py run` before and after, and compare the two (see "Known-Bad Evaluation")
 
 ### Other Source Files (updated 2026-12-18)
 
 - `src/git_log.rs` - Spawns `git log`, parses the stream, resolves rename notation (`rename_destination`); `LogOptions` carries repo, date bounds, `all_branches`, `merge_diff`
 - `src/signature.rs` - Reads signature kind and claimed key from raw commit headers through a `git cat-file --batch` process (`SignatureProbe`); unverified (ADR-009)
-- `src/scanner.rs` - Two-pass orchestration; `scan_git_log` attaches signature data to each commit
+- `src/scanner.rs` - Two-pass orchestration; `scan_git_log` attaches signature data to each commit and, on the scoring pass, the newest parent's commit date
+- `src/copies.rs` - Recognises cherry-picked copies under `--all-branches`: candidates by key (`copy_key`), confirmed by content (`content_fingerprints`, `CopyIndex::confirm`) (ADR-011)
+- `src/refs.rs` - Finds tags that point at commits on no branch (`git for-each-ref`, `git rev-list`)
 - `tests/e2e.rs` - End-to-end tests: build a real repository with git, run the built binary, assert on the JSON report. Git runs with user config switched off
 
 ### Report Schema
 
-- Current `schema_version`: `mvp-005` (2026-12-18)
+- Current `schema_version`: `mvp-006` (2026-12-21)
+- Added in `mvp-006`: `scan.min_signal_kinds`, `scan.collapse_copies`, `stats.held_back_count`, `stats.copy_commits`, `suspicious[].signal_kinds`, `suspicious[].copy_of`, `suspicious[].copies`. `sensitive_path` values changed from `touch_rate=` to `category= prior_edits= repo_prior_edits=`
 - Added in `mvp-005`: `scan.merge_diff`, `stats.signed_commits`, `stats.unparsed_numstat_lines`, `suspicious[].committer_ts`, `suspicious[].signature {kind, key}`
 - Full field list: `docs/mvp-001.md`
 
@@ -158,3 +174,25 @@ The signals code lives in `src/signals/` as a module directory (see ADR-007):
 
 - `git` on PATH; 2.36 or newer for merge diffs (otherwise pass `--no-merge-diff`)
 - Merge diffs write temporary objects under `.git/objects`, so scan a clone, not a read-only or evidence copy
+
+### Git Commands the Tool Runs (updated 2026-12-21)
+
+All read the repository; none checks out, fetches or writes refs.
+
+- `git log --numstat -M --diff-merges=remerge ...` - twice per scan (writes temporary objects for merge diffs)
+- `git cat-file --batch` - one process per pass, for signatures and parent commit dates
+- `git for-each-ref` and `git rev-list --tags --not --branches --remotes` - once per scan, for `tag_only_commit`
+- `git diff-tree --stdin --root -p -U0 -M --full-index --no-color --no-ext-diff --no-textconv` piped into `git patch-id --stable` - once per scan with `--all-branches`, over commits that look like copies of one another
+
+### Known-Bad Evaluation (added 2026-12-21)
+
+- `eval/known_bad.toml` - Public repositories with a commit documented as malicious or forged: event-stream, xz, thegreatsuspender, minimap, php-src (slow tier). Each case has the repository URL, a pinned commit, and labelled commits with role and source
+- `eval/known_bad.py` - Clones each case bare into `target/known-bad/` (one branch, unless the case is scanned with every branch), points it at the pin, runs the analyzer at default settings and with `--threshold 0`, and prints for every labelled commit its score, signals and position in the report (or, if not reported, its rank among all commits), plus how many commits were reported
+  - `uv run eval/known_bad.py run` (fast cases, seconds), `--slow` adds php-src (about 12 minutes), `--out FILE` saves the numbers, `--bin PATH` tests another build
+  - `uv run eval/known_bad.py compare BEFORE.json AFTER.json` shows what moved
+- `eval/results/` - Saved runs. Hashes, scores, signal names and counts only: no names or emails
+- It reports; it does not assert. A missed labelled commit is a result, not a test failure
+- **Safety rule**: these repositories are only ever cloned bare and read through git and the analyzer. Never check one out, build it, or open its files. The Octopus Scanner repositories are left out because their trees still hold the malware
+- **Gotcha**: bare-cloning a local clone copies only its local branches, so an `--all-branches` run then sees fewer commits (xz: 4,521 instead of 4,817). The script clones from the URL; `refs_fingerprint` in the results identifies the ref set an all-branches run saw
+- Do not tune weights or thresholds to make a labelled commit cross the line. Nine labelled commits are too few; report what did not move
+

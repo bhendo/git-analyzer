@@ -301,6 +301,7 @@ See `docs/project_notes/research.md` for full citations.
 - ✅ A merge is counted by one size detector, not two
 - ✅ All outlier metrics remain visible in the signal value
 - ❌ Size alone still reaches exactly 3.0, the default threshold, so a z ≥ 3 commit is still reported on size alone. Use `--threshold 3.5` to require a second signal
+  - Revised 2026-12-21 by ADR-010: a commit now needs two kinds of evidence, so size alone is no longer reported and the `--threshold 3.5` advice is withdrawn
 - ❌ Scores are not comparable with reports from schema `mvp-004` and earlier
 
 ### ADR-009: Signature Data From Raw Commit Headers, Unverified (2026-12-18)
@@ -335,3 +336,125 @@ See `docs/project_notes/research.md` for full citations.
 - ❌ Unverified: a forged commit can embed any key, so a matching key is a lead, not proof
 - ❌ One extra git process per pass
 - ❌ X.509 signatures report no key
+
+### ADR-010: Report a Commit Only on Two Kinds of Evidence (2026-12-21)
+
+**Context:**
+
+- A commit was reported when its summed score reached `--threshold` (3.0). ADR-008 left one size signal able to reach exactly that, and deferred raising the threshold because it changes what every user sees
+- First runs against known-malicious history (see `research.md`, 2026-12-21) showed what the sum rewards: 172 of xz's 3,207 commits were reported, 77 of them with a size signal
+- Signals of one kind fire together for one ordinary reason. Summing them counts one fact twice
+
+**Decision:**
+
+- Every detector declares a kind of evidence: size, content, target, location, identity, signing, dates, timing, message, refs or tenure (`SignalKind`, `SignalDetector::kind`)
+- When the active signals cover fewer kinds than `--min-signal-kinds` (a scan with `--enable-signal`, for instance), the requirement is lowered to what they can reach, with a warning
+- A commit is reported when its score is at least `--threshold` **and** its signals span at least `--min-signal-kinds` kinds (default 2)
+- `--threshold` stays at 3.0. `--threshold 0` still lists every commit. `--min-signal-kinds 1` restores the old rule
+- The report gains `suspicious[].signal_kinds`, `scan.min_signal_kinds` and `stats.held_back_count`
+- This revises ADR-008: its "use `--threshold 3.5` to require a second signal" advice is replaced by the kinds rule
+
+**Alternatives Considered:**
+
+- Raise the threshold to 3.5 -> Rejected: on xz it drops two of the three labelled commits the kinds rule reports (the second payload commit at 3.0 and the Landlock commit at 3.34)
+- Count distinct signals instead of kinds -> Rejected: a newcomer's one large commit fires two size signals, and that is one fact
+- One kind for identity and dates together ("provenance") -> Built first, then rejected the same day
+  - For: an applied patch or cherry-pick shows both (someone else committed it, later) for one reason, and the grouping held back more: xz 146 reported against 158, php-src 4,986 against 5,833 (measured before the signing split below, which added one)
+  - Against: it held back a planted commit in the shape of a rewritten history (a commit that copies the author name, author date and subject line of a real commit by a one-time contributor, carries different file changes, and was committed 120 days later under a committer email the repository has never seen; score 4.5). The tool reported that commit before this ADR
+  - The evidence is thin: one planted commit, not a real attack. The cost of the split is measured: 847 more reports in php-src and 12 in xz (848 against today's rule, with the signing split). 12 real xz commits have the same two signals and nothing else, all committed by the maintainer: ten are single-commit contributors' patches applied 1 to 10 weeks later, one waited 16 weeks, and one was authored under the attacker's identity and committed 29 weeks later
+  - Cherry-picks inside a scan are handled by ADR-011, not by this rule
+- One kind for the committer and the missing signature ("identity") -> Built, then split before merge
+  - For: when someone else commits an author's work, the author's signature is gone for the same reason
+  - Against: found in review. A small unsigned commit in the name of an author who always signs, committed by an identity the repository has never seen, scores 3.0 on `author_committer_mismatch` and `unsigned_commit_anomaly`. The tool reported it before this ADR and held it back with one kind
+  - `unsigned_commit_anomaly` is now its own kind, "signing". Measured cost: one more report in php-src (5,834 against 5,833) and none in the other four histories
+  - The measure is weak: few authors in these five histories sign, so they say little about a project where everyone does
+- Lower the threshold to 2.5 with two kinds -> Not adopted. It reports the event-stream payload, but the report grows past its old size (xz 226 against 172, php-src 8,083 against 6,033), and that commit and the first forged php-src commit both score exactly 2.5. Nine labelled commits are too few to set a default by
+- Put `sensitive_path` and `file_ownership_anomaly` in one kind -> Rejected: it would hold back 206 more commits on php-src and one on xz, and their co-firing is the outsider-edits-CI case the tool is for
+
+**Consequences:**
+
+- ✅ Reported commits fell on every history measured except event-stream: xz 172 → 158, xz all branches 622 → 205 (with ADR-011), minimap 101 → 85, thegreatsuspender 72 → 63, php-src 6,033 → 5,834
+- ✅ No labelled commit that was reported before is lost. Two planted attack-shaped commits are reported, with and without `--all-branches`; both shapes are regression tests in `tests/e2e.rs` (the test's rewritten commit borrows an established author's name, a stronger case than the one measured). So is the unsigned commit by an unknown committer that review found
+- ❌ A commit with one strong kind of evidence is no longer reported by default, however high it scores. In the four small test histories that is 85 commits: 66 on `size_outlier` alone, 17 on `author_committer_time_gap` alone. `stats.held_back_count` says how many; `--min-signal-kinds 1` shows them
+- ❌ A patch applied weeks later by a maintainer is still reported
+- ❌ A commit with the metadata and the exact content of an older commit is a copy under `--all-branches` and loses these signals (ADR-011). One that only matches in files and line counts is not
+- ❌ The assignment of signals to kinds is a judgment, tested on five histories and three planted commits. It was wrong twice in one day, each time by grouping two signals that an attack shape has and nothing else has. Before grouping two signals, plant a commit with only those two
+- ❌ A new identity's commit that adds the first file in a sensitive category is not reported (ISSUE-018), and neither is one from an identity whose first commit was backdated (ISSUE-017)
+- ❌ Reports are not comparable with schema `mvp-005` and earlier
+
+### ADR-011: Recognise Cherry-Picked Copies Under --all-branches (2026-12-21)
+
+**Context:**
+
+- With `--all-branches` a change appears once per branch it was cherry-picked to. Each copy was scored as a separate commit, counted again in its author's baselines, and flagged for the different committer and later commit date that a cherry-pick has by design
+- On xz this was most of the output: 622 commits reported of 4,817, 426 of them off the main branch
+- ADR-001 forbids per-commit storage, and commits arrive newest first, so a copy is seen before its original
+
+**Decision:**
+
+- With `--all-branches`, the baseline pass records a 64-bit key per commit: author name, author email, author date, subject line, and each file's path with its added and deleted line counts (`src/copies.rs`). Merges and commits without file changes get no key
+- Commits that share a key are only candidates. Between the passes their content is compared: `git diff-tree --stdin -p -U0` piped into `git patch-id --stable`, over the candidates only. A commit is a copy of the oldest commit in its group with the same fingerprint
+- A candidate with other content, or one that could not be fingerprinted, is scored in full as a commit of its own. If the comparison cannot run, the scan stops and names `--keep-copies`
+- A copy does not count again in author-keyed baselines. It still counts for the committer's signing habits and for directory first-touch
+- A copy is scored only by detectors that declare `applies_to_copies`: `unsigned_commit_anomaly` (on the committer's signing habit only), `commit_older_than_parent`, `tag_only_commit`. In the report it carries `copy_of`; the original carries `copies`
+- `--keep-copies` turns all of this off
+
+**Revised the same day, before merge:**
+
+- The first version recognised a copy by the key alone and rejected `git patch-id` as needing full diffs for every commit
+- Review found the hole: whoever forges a commit chooses its author, dates, subject, files and line counts. A side-branch commit with a real commit's metadata, two different lines in a workflow file and an unknown committer 60 days later scored 0 as a "copy" and 5.05 on three kinds with `--keep-copies`. A binary file has no line counts at all
+- The cost objection does not hold for candidates only: on xz, 2,531 of 4,817 commits share a key with another, and comparing them takes about 0.6 seconds
+- Context lines are left out of the diff (`-U0`) because a cherry-pick onto another branch has other lines around the change. With the default three lines of context 107 of xz's 1,379 key matches differ; with none, 25 do, and those 25 add or remove different lines
+
+**Why this does not break ADR-001:**
+
+- During the baseline pass one small map entry per commit is kept (a 64-bit key, a flag and the commit's hash). Afterwards only the hashes of commits that share a key remain. No commit data is stored
+- It exists only with `--all-branches`. A HEAD-only scan keeps nothing per commit, as before
+- This is still a relaxation of ADR-001 for that mode, accepted for what it removes
+
+**Alternatives Considered:**
+
+- Skip copies entirely -> Rejected: a forged commit can copy a real commit's metadata. A copy must still be scored on what is its own
+- Leave the file changes out of the key -> Rejected: the Trivy tag hijack kept identity, dates and message and changed the files. With paths and line counts in the key such a commit is not even a candidate
+- Use `git patch-id` for every commit -> Rejected: needs full diffs for every commit. Used for candidates only (see the revision above)
+- Use blob hashes from `--raw` -> Rejected: a cherry-pick onto a different base produces different blobs
+- Trust the key and document the forgery as a limit -> Built first, then rejected: the tool before this ADR reported that forgery, and the attacker controls the match
+
+**Consequences:**
+
+- ✅ xz, every branch: 1,358 copies recognised. The same build reports 597 commits with `--keep-copies` and 205 without, against 158 for a HEAD-only scan. Before the day's changes it reported 622
+- ✅ The xz payload update that sits on two branches is reported once, on its older commit
+- ✅ A commit that only looks like a copy in `git log` is scored in full. Forged text and binary look-alikes are regression tests in `tests/e2e.rs`
+- ❌ 25 xz commits share a key with an older commit and change other lines: backports on release branches, adapted to the older code. 21 are scored in full; the other 4 repeat one of those and are its copies. 10 are reported. Each has the later commit date of a backport (`author_committer_time_gap`) and one more kind of evidence: a build file in five, an unusual hour in three, a different committer in three, size in one
+- ❌ The original can be the commit on a release branch, not the one on the main branch, when both were made at about the same time
+- ❌ A commit with the metadata and the exact content of an older commit is a copy whoever made it, and its committer and commit date are not scored
+- ❌ An actor's `total_commits` counts changes, not commits, in this mode
+- ❌ One more pair of git processes per scan in this mode. Timed on xz only (about 0.6 seconds for 2,531 candidates), not on a large history
+- ❌ Telling two binary files apart relies on `git patch-id` reading the content hashes of a binary change. Tested on git 2.54 only; the tool's floor is 2.36, and whether older versions do the same was not checked
+
+### ADR-012: Judge Sensitive-File Rarity Against the Repository (2026-12-21)
+
+**Context:**
+
+- `sensitive_path` added a rarity bonus when the actor's own share of commits touching sensitive files was low
+- A new identity whose few commits all touch such files has a high share, so the commits most worth a look got no bonus. Measured: the event-stream attacker (7 of 16 commits on `package.json`) scored 0.5, rank about 200 of 322; a planted single-commit bot adding a workflow to xz scored 1.0, rank 717 of 3,208
+
+**Decision:**
+
+- The bonus asks whether the actor is one of the people who normally edit that category of file in this repository, counting only earlier commits: +1.0 under 5% of the category's earlier edits and fewer than 10 of them; +0.5 under 10% and fewer than 20; none when nobody edited the category before
+- Counts are kept per category (CI, dependencies, credentials, build scripts, editor tasks), so a regular editor of the dependency file is still an outsider to CI
+- The default pattern list gains build files (`configure.ac`, `*.m4`, `CMakeLists.txt`, `*.cmake`, `Makefile.am`, `meson.build`, `build.gradle*`, `pom.xml`, `build.xml`, `setup.py`, `build.rs`, `*.config.{js,cjs,mjs,ts}`), action definitions (`action.yml`, `action.yaml`, `.github/actions/*`) and a new `editor_task` category (`.vscode/tasks.json`)
+
+**Alternatives Considered:**
+
+- Share alone, without the count cap -> Rejected: in a repository with hundreds of contributors everyone's share is under 5%, so everyone would get the bonus
+- Keep the actor's own rate as a second condition -> Not built. The own rate is what gave the bonus to prolific maintainers with dozens of earlier edits and withheld it from the newcomer. Replacing it took xz from 172 to 165 commits at 3.0
+- Add the Anomalicious file-extension list or `nbproject/*` -> Rejected: chosen to fit one malware family
+
+**Consequences:**
+
+- ✅ event-stream payload: 0.5 → 1.5 on this signal (2 of the repository's 129 earlier `package.json` edits were the attacker's)
+- ✅ The xz commit that broke the Landlock check now carries `sensitive_path` (it edits `configure.ac` and `CMakeLists.txt`) and is reported
+- ❌ The wider list costs reports in projects that edit build files constantly: xz went from 165 to 199 commits at 3.0 on the list alone
+- ❌ "Earlier" follows `git log` order, like the rest of the tool
+

@@ -3,7 +3,7 @@
 use crate::baseline::{parse_timestamp, ActorBaseline};
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 pub const TIME_GAP_THRESHOLD_SECS: i64 = 604_800; // 7 days in seconds
 
@@ -18,6 +18,10 @@ impl SignalDetector for AuthorCommitterTimeGapDetector {
 
     fn description(&self) -> &'static str {
         "Detect large gaps between author and committer timestamps"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Dates
     }
 
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {

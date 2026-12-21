@@ -8,22 +8,27 @@ mod first_time;
 mod merge_outlier;
 mod message_anomaly;
 mod mismatch;
+mod new_author;
 mod off_hours;
+mod older_than_parent;
 mod ownership;
 mod sensitive_path;
 mod size_outlier;
+mod tag_only;
 mod time_gap;
 mod unsigned;
 
 #[cfg(test)]
 pub(crate) mod test_helpers;
 
+use serde::Serialize;
+
 use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
 use crate::baseline::{ActorBaseline, BaselineStats, SizeStats, Welford};
 use crate::git_log::GitCommit;
 use crate::report::Signal;
-use crate::sensitive_paths::SensitivePathConfig;
+use crate::sensitive_paths::{CategoryCounts, SensitivePathConfig};
 
 // Re-export all detectors
 pub use binary_heavy::BinaryHeavyDetector;
@@ -31,10 +36,13 @@ pub use first_time::FirstTimeLargeChangeDetector;
 pub use merge_outlier::MergeSizeOutlierDetector;
 pub use message_anomaly::MessageAnomalyDetector;
 pub use mismatch::AuthorCommitterMismatchDetector;
+pub use new_author::NewAuthorDetector;
 pub use off_hours::OffHoursDetector;
+pub use older_than_parent::CommitOlderThanParentDetector;
 pub use ownership::FileOwnershipAnomalyDetector;
 pub use sensitive_path::SensitivePathDetector;
 pub use size_outlier::SizeOutlierDetector;
+pub use tag_only::TagOnlyCommitDetector;
 pub use time_gap::AuthorCommitterTimeGapDetector;
 pub use unsigned::UnsignedCommitAnomalyDetector;
 
@@ -115,6 +123,18 @@ impl SizeMetrics {
     }
 }
 
+/// Sensitive-file commits made before the commit being scored, per category.
+///
+/// "Before" follows the order of `git log`, the same way
+/// `actor_commits_remaining` does.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SensitiveHistory {
+    /// Earlier commits by this commit's actor.
+    pub actor: CategoryCounts,
+    /// Earlier commits by anyone.
+    pub repo: CategoryCounts,
+}
+
 /// Context provided to signal detectors for each commit.
 pub struct CommitContext<'a> {
     pub commit: &'a GitCommit,
@@ -127,6 +147,85 @@ pub struct CommitContext<'a> {
     pub non_ignored: NonIgnoredStats,
     /// Configuration for detecting sensitive file paths.
     pub sensitive_paths: &'a SensitivePathConfig,
+    /// Who edited sensitive files before this commit.
+    pub sensitive_history: SensitiveHistory,
+    /// Author time of the earliest commit in the scanned history.
+    pub history_start_ts: Option<i64>,
+    /// Tags that point at this commit, when no branch contains it.
+    pub off_branch_tags: &'a [String],
+    /// Whether this commit repeats an older commit on another branch. Only
+    /// detectors that declare `applies_to_copies` see such a commit, and they
+    /// should judge it on what is its own: committer, commit date, signature.
+    pub is_copy: bool,
+}
+
+/// Where a commit sits in the history: facts the scanner works out while
+/// walking the log, which neither the commit nor an actor baseline holds.
+#[derive(Debug, Clone, Default)]
+pub struct CommitPosition {
+    /// Commits by this actor from this one back to their first, inclusive.
+    pub actor_commits_remaining: u64,
+    pub sensitive_history: SensitiveHistory,
+    /// This commit repeats an older one: same author, author date, subject
+    /// and file changes, as a cherry-pick onto another branch does.
+    pub is_copy: bool,
+}
+
+/// The kind of evidence a detector provides.
+///
+/// Detectors of one kind tend to fire together for one ordinary reason: a
+/// cherry-pick has a different committer and a later commit date, and a big
+/// import is large on every size measure. A commit is reported only when its
+/// signals span more than one kind, so each kind groups detectors that are
+/// not independent evidence of anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SignalKind {
+    /// How much changed, against what is usual for the actor.
+    Size,
+    /// What type of content changed.
+    Content,
+    /// What the changed files can do: run in CI, run at build time, pull in
+    /// dependencies, hold credentials.
+    Target,
+    /// Where the change landed, against where the actor has worked before.
+    Location,
+    /// Who committed it: a committer other than the author.
+    Identity,
+    /// Whether it is signed, against the signing habits of the identities
+    /// on it. Separate from `Identity` because the combination is the shape
+    /// of a commit pushed in someone else's name: an unknown committer and
+    /// no signature where the named author always signs.
+    Signing,
+    /// What the commit's own dates say: committed long after it was
+    /// authored, or dated before its parent.
+    Dates,
+    /// When the author worked, against their own habits.
+    Timing,
+    /// How the commit describes itself.
+    Message,
+    /// How branches and tags point at the commit.
+    Refs,
+    /// How long the author has been part of this history.
+    Tenure,
+}
+
+impl SignalKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            SignalKind::Size => "size",
+            SignalKind::Content => "content",
+            SignalKind::Target => "target",
+            SignalKind::Location => "location",
+            SignalKind::Identity => "identity",
+            SignalKind::Signing => "signing",
+            SignalKind::Dates => "dates",
+            SignalKind::Timing => "timing",
+            SignalKind::Message => "message",
+            SignalKind::Refs => "refs",
+            SignalKind::Tenure => "tenure",
+        }
+    }
 }
 
 /// Trait for implementing anomaly signal detectors.
@@ -136,6 +235,29 @@ pub trait SignalDetector {
 
     /// Returns a human-readable description of what this detector does.
     fn description(&self) -> &'static str;
+
+    /// The kind of evidence this detector provides.
+    fn kind(&self) -> SignalKind;
+
+    /// For a detector that adds context to other evidence and says nothing
+    /// by itself: the kinds of evidence it adds context to. It runs only on
+    /// commits where another detector found evidence of one of those kinds.
+    ///
+    /// `None`, the default, is an ordinary detector that runs on every commit.
+    fn corroborates(&self) -> Option<&'static [SignalKind]> {
+        None
+    }
+
+    /// Whether the detector runs on a copy of an older commit (a cherry-pick
+    /// onto another branch, found only with `--all-branches`).
+    ///
+    /// Most detectors read what a copy shares with its original, which is
+    /// scored there, or what a cherry-pick changes by design, such as the
+    /// committer. Only detectors that read something a copy has of its own
+    /// and that a cherry-pick does not explain return true.
+    fn applies_to_copies(&self) -> bool {
+        false
+    }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal>;
 }
@@ -218,6 +340,9 @@ pub fn default_detectors() -> Vec<Box<dyn SignalDetector>> {
         Box::new(MergeSizeOutlierDetector),
         Box::new(MessageAnomalyDetector),
         Box::new(UnsignedCommitAnomalyDetector),
+        Box::new(CommitOlderThanParentDetector),
+        Box::new(TagOnlyCommitDetector),
+        Box::new(NewAuthorDetector),
     ]
 }
 
@@ -240,6 +365,11 @@ impl DetectorRegistry {
             .iter()
             .map(|d| (d.name(), d.description()))
             .collect()
+    }
+
+    /// The kind of evidence each detector provides, by detector name.
+    pub fn kinds(&self) -> Vec<(&'static str, SignalKind)> {
+        self.detectors.iter().map(|d| (d.name(), d.kind())).collect()
     }
 
     /// Filter detectors based on enable/disable lists.
@@ -322,7 +452,7 @@ mod tests {
     fn registry_lists_all_detectors() {
         let registry = DetectorRegistry::new();
         let list = registry.list();
-        assert_eq!(list.len(), 11, "Should have 11 detectors");
+        assert_eq!(list.len(), 14, "Should have 14 detectors");
 
         // Verify all expected detector names are present
         let names: Vec<&str> = list.iter().map(|(name, _)| *name).collect();
@@ -345,7 +475,7 @@ mod tests {
         let disabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
         let detectors = registry.filtered(&[], &disabled);
 
-        assert_eq!(detectors.len(), 9, "Should have 9 detectors after disabling 2");
+        assert_eq!(detectors.len(), 12, "Should have 12 detectors after disabling 2");
 
         let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
         assert!(!names.contains(&"size_outlier"));
@@ -395,6 +525,6 @@ mod tests {
     fn registry_empty_filters_returns_all() {
         let registry = DetectorRegistry::new();
         let detectors = registry.filtered(&[], &[]);
-        assert_eq!(detectors.len(), 11, "Should return all detectors with empty filters");
+        assert_eq!(detectors.len(), 14, "Should return all detectors with empty filters");
     }
 }

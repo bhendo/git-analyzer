@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod git_log;
 mod baseline;
+mod copies;
+mod refs;
 mod aliases;
 mod allowlist;
 mod progress;
@@ -38,7 +40,8 @@ struct ScanArgs {
     /// Path to the git repository to scan.
     #[arg(long, default_value = ".")]
     repo: String,
-    /// Only commits after this date, as `git log --since` reads it. Shrinks the baselines too.
+    /// Only commits after this date, as `git log --since` reads it. Shrinks
+    /// the baselines too, and switches off the new_author signal.
     #[arg(long)]
     since: Option<String>,
     /// Only commits before this date, as `git log --until` reads it. Shrinks the baselines too.
@@ -48,8 +51,16 @@ struct ScanArgs {
     #[arg(long, default_value_t = 200)]
     top: usize,
     /// Minimum score required to include a commit in the report.
+    /// A threshold of 0 lists every commit.
     #[arg(long, default_value_t = 3.0)]
     threshold: f64,
+    /// Different kinds of evidence a commit needs before it is reported, on
+    /// top of the threshold. Each signal belongs to one kind (see
+    /// --list-signals); signals of the same kind count once. Use 1 to report
+    /// on the score alone. Lowered, with a warning, when the active signals
+    /// cover fewer kinds than this.
+    #[arg(long, default_value_t = 2)]
+    min_signal_kinds: usize,
     /// Number of earliest commits per actor to treat as "first-time" activity.
     #[arg(long, default_value_t = 3)]
     first_commit_window: usize,
@@ -74,6 +85,11 @@ struct ScanArgs {
     /// Scan all branches and refs instead of just HEAD.
     #[arg(long)]
     all_branches: bool,
+    /// With --all-branches, score every cherry-picked copy of a change as a
+    /// separate commit. By default a change that appears on several branches
+    /// is scored once, where it is oldest.
+    #[arg(long)]
+    keep_copies: bool,
     /// Do not compute what each merge commit itself introduced.
     /// Merge commits then show no file changes, as git reports by default.
     /// Use this with git older than 2.36, a read-only repository, or when
@@ -109,9 +125,11 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     if args.list_signals {
         let registry = signals::DetectorRegistry::new();
         println!("Available signal detectors:\n");
-        for (name, desc) in registry.list() {
-            println!("  {:<30} {}", name, desc);
+        let kinds = registry.kinds();
+        for ((name, desc), (_, kind)) in registry.list().into_iter().zip(kinds) {
+            println!("  {:<28} {:<11} {}", name, kind.name(), desc);
         }
+        println!("\nThe middle column is the kind of evidence, counted by --min-signal-kinds.");
         println!("\nUsage:");
         println!("  --enable-signal <name>   Run only specified signals (can repeat)");
         println!("  --disable-signal <name>  Disable specific signals (can repeat)");
@@ -167,7 +185,17 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         );
     }
 
-    let detectors = registry.filtered(&args.enable_signals, &args.disable_signals);
+    let mut detectors = registry.filtered(&args.enable_signals, &args.disable_signals);
+    // How long an author has been around is a fact about the whole history.
+    // A scan that starts at --since sees every author's first commit inside
+    // the window, so anyone who was quiet until then would look new.
+    if args.since.is_some() && detectors.iter().any(|d| d.name() == "new_author") {
+        detectors.retain(|d| d.name() != "new_author");
+        eprintln!(
+            "warning: new_author does not run with --since, because an author's \
+             first commit can be older than the scanned window"
+        );
+    }
     let mut scanner = Scanner::new(
         aliases,
         ci_allowlist,
@@ -175,6 +203,31 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         sensitive_paths,
         detectors,
     );
+
+    let collapse_copies = args.all_branches && !args.keep_copies;
+    if collapse_copies {
+        scanner.collapse_copies();
+    }
+    if scanner.has_detector("tag_only_commit") {
+        match refs::off_branch_tags(&args.repo) {
+            Ok(tags) => scanner.set_off_branch_tags(tags),
+            Err(error) => eprintln!(
+                "warning: could not list tags, so tag_only_commit will not fire: {error:#}"
+            ),
+        }
+    }
+
+    // The kinds rule cannot ask for more kinds than the active signals have.
+    // Without this, a scan limited to one signal would report nothing.
+    let reachable_kinds = scanner.reachable_kinds();
+    let min_signal_kinds = args.min_signal_kinds.min(reachable_kinds.max(1));
+    if min_signal_kinds < args.min_signal_kinds && args.threshold > 0.0 {
+        eprintln!(
+            "warning: the active signals cover {} kind(s) of evidence, so commits are \
+             reported on {} kind(s) and not the {} asked for by --min-signal-kinds",
+            reachable_kinds, min_signal_kinds, args.min_signal_kinds
+        );
+    }
 
     // Build baselines (first pass)
     let spinner = progress::create_spinner("Building baselines", args.no_progress);
@@ -195,6 +248,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     let scan_result = scanner.scan_suspicious(
         &log_options,
         args.threshold,
+        min_signal_kinds,
         args.top,
         args.actor_top_commits,
         progress_bar.as_ref(),
@@ -215,6 +269,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         until: args.until.clone(),
         top: args.top,
         threshold: args.threshold,
+        min_signal_kinds,
         first_commit_window: args.first_commit_window,
         aliases: args.aliases.clone(),
         sensitive_paths: args.sensitive_paths.clone(),
@@ -222,6 +277,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         actor_top_commits: args.actor_top_commits,
         actor_ranking: args.actor_ranking.clone(),
         all_branches: args.all_branches,
+        collapse_copies,
         merge_diff: !args.no_merge_diff,
         enabled_signals: args.enable_signals.clone(),
         disabled_signals: args.disable_signals.clone(),
@@ -230,6 +286,8 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     let stats = ScanStats {
         scanned_commits,
         suspicious_count: scan_result.suspicious_count,
+        held_back_count: scan_result.held_back_count,
+        copy_commits: scan_result.copy_commits,
         actor_count,
         suspicious_actor_count,
         signed_commits: scan_result.signed_commits,
@@ -244,7 +302,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     }
 
     let report = Report {
-        schema_version: "mvp-005".to_string(),
+        schema_version: "mvp-006".to_string(),
         version: "0.1.0".to_string(),
         generated_at_unix,
         repo: args.repo,

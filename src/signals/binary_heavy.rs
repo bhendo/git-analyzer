@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 pub const BINARY_HEAVY_THRESHOLD: f64 = 0.5; // 50% binary files triggers signal
 pub const MIN_FILES_FOR_BINARY_SIGNAL: usize = 2; // Minimum files to avoid single-file false positives
@@ -19,6 +19,10 @@ impl SignalDetector for BinaryHeavyDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits with high ratio of binary files"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Content
     }
 
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {

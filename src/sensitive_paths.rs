@@ -12,9 +12,34 @@ pub enum SensitiveCategory {
     Credentials,
     BuildScript,
     Dependency,
+    /// Files an editor runs when a folder is opened, such as VS Code tasks.
+    EditorTask,
 }
 
+/// One counter per category, indexed by `SensitiveCategory::index`.
+pub type CategoryCounts = [u64; SensitiveCategory::COUNT];
+
 impl SensitiveCategory {
+    pub const COUNT: usize = 5;
+
+    pub const ALL: [SensitiveCategory; Self::COUNT] = [
+        SensitiveCategory::CiCd,
+        SensitiveCategory::Credentials,
+        SensitiveCategory::BuildScript,
+        SensitiveCategory::Dependency,
+        SensitiveCategory::EditorTask,
+    ];
+
+    pub fn index(self) -> usize {
+        match self {
+            SensitiveCategory::CiCd => 0,
+            SensitiveCategory::Credentials => 1,
+            SensitiveCategory::BuildScript => 2,
+            SensitiveCategory::Dependency => 3,
+            SensitiveCategory::EditorTask => 4,
+        }
+    }
+
     /// Base weight for the category.
     pub fn base_weight(self) -> f64 {
         match self {
@@ -22,17 +47,22 @@ impl SensitiveCategory {
             SensitiveCategory::Credentials => 1.0,
             SensitiveCategory::BuildScript => 1.0,
             SensitiveCategory::Dependency => 0.5,
+            SensitiveCategory::EditorTask => 1.0,
         }
     }
 
-    #[allow(dead_code)]
     pub fn name(self) -> &'static str {
         match self {
             SensitiveCategory::CiCd => "ci_cd",
             SensitiveCategory::Credentials => "credentials",
             SensitiveCategory::BuildScript => "build_script",
             SensitiveCategory::Dependency => "dependency",
+            SensitiveCategory::EditorTask => "editor_task",
         }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|category| category.name() == name)
     }
 }
 
@@ -64,6 +94,72 @@ pub struct SensitiveMatch {
     pub category: SensitiveCategory,
 }
 
+/// Default sensitive patterns. A pattern is tried against the whole path and
+/// against the file name, and `*` also matches `/`.
+pub const DEFAULT_PATTERNS: &[(SensitiveCategory, &[&str])] = &[
+    // What runs in CI, including reusable action definitions.
+    (
+        SensitiveCategory::CiCd,
+        &[
+            ".github/workflows/*",
+            ".github/actions/*",
+            "action.yml",
+            "action.yaml",
+            ".gitlab-ci.yml",
+            "Jenkinsfile",
+            ".circleci/*",
+            ".travis.yml",
+        ],
+    ),
+    // What gets downloaded.
+    (
+        SensitiveCategory::Dependency,
+        &[
+            "package.json",
+            "Cargo.toml",
+            "requirements.txt",
+            "go.mod",
+            "*.lock",
+        ],
+    ),
+    (
+        SensitiveCategory::Credentials,
+        &["*.pem", "*.key", ".env*", "*secret*", "*credential*"],
+    ),
+    // What runs on a developer's or a packager's machine at build time.
+    (
+        SensitiveCategory::BuildScript,
+        &[
+            "Makefile",
+            "Makefile.am",
+            "build.sh",
+            "Dockerfile",
+            "docker-compose.yml",
+            "configure.ac",
+            "*.m4",
+            "CMakeLists.txt",
+            "*.cmake",
+            "meson.build",
+            "build.gradle",
+            "build.gradle.kts",
+            "pom.xml",
+            "build.xml",
+            "setup.py",
+            "build.rs",
+            "*.config.js",
+            "*.config.cjs",
+            "*.config.mjs",
+            "*.config.ts",
+        ],
+    ),
+    // What an editor runs when the folder is opened. Any folder of a
+    // repository can be the one opened, so the nested form counts too.
+    (
+        SensitiveCategory::EditorTask,
+        &[".vscode/tasks.json", "*/.vscode/tasks.json"],
+    ),
+];
+
 /// Configuration for detecting sensitive file paths.
 #[derive(Debug, Clone, Default)]
 pub struct SensitivePathConfig {
@@ -79,68 +175,19 @@ impl SensitivePathConfig {
     /// Create a config with default patterns for common sensitive files.
     pub fn with_defaults() -> Self {
         let mut config = Self::new();
-
-        // CI/CD patterns (weight 1.0)
-        let cicd_patterns = [
-            ".github/workflows/*",
-            ".gitlab-ci.yml",
-            "Jenkinsfile",
-            ".circleci/*",
-            ".travis.yml",
-        ];
-        for p in cicd_patterns {
-            if let Ok(pattern) = SensitivePattern::new(p, SensitiveCategory::CiCd) {
-                config.patterns.push(pattern);
+        for (category, patterns) in DEFAULT_PATTERNS {
+            for raw in *patterns {
+                if let Ok(pattern) = SensitivePattern::new(raw, *category) {
+                    config.patterns.push(pattern);
+                }
             }
         }
-
-        // Dependency patterns (weight 0.5)
-        let dep_patterns = [
-            "package.json",
-            "Cargo.toml",
-            "requirements.txt",
-            "go.mod",
-            "*.lock",
-        ];
-        for p in dep_patterns {
-            if let Ok(pattern) = SensitivePattern::new(p, SensitiveCategory::Dependency) {
-                config.patterns.push(pattern);
-            }
-        }
-
-        // Credentials patterns (weight 1.0)
-        let cred_patterns = [
-            "*.pem",
-            "*.key",
-            ".env*",
-            "*secret*",
-            "*credential*",
-        ];
-        for p in cred_patterns {
-            if let Ok(pattern) = SensitivePattern::new(p, SensitiveCategory::Credentials) {
-                config.patterns.push(pattern);
-            }
-        }
-
-        // Build script patterns (weight 1.0)
-        let build_patterns = [
-            "Makefile",
-            "build.sh",
-            "Dockerfile",
-            "docker-compose.yml",
-        ];
-        for p in build_patterns {
-            if let Ok(pattern) = SensitivePattern::new(p, SensitiveCategory::BuildScript) {
-                config.patterns.push(pattern);
-            }
-        }
-
         config
     }
 
     /// Extend the config with patterns from a file.
     /// Each line should be in the format: `pattern:category`
-    /// where category is one of: ci_cd, credentials, build_script, dependency
+    /// where category is one of: ci_cd, credentials, build_script, dependency, editor_task
     /// Lines starting with '#' are ignored.
     pub fn extend_from_path(&mut self, path: &str) -> Result<()> {
         let file = fs::File::open(path)
@@ -169,17 +216,13 @@ impl SensitivePathConfig {
             let pattern_str = parts[0].trim();
             let category_str = parts[1].trim();
 
-            let category = match category_str {
-                "ci_cd" => SensitiveCategory::CiCd,
-                "credentials" => SensitiveCategory::Credentials,
-                "build_script" => SensitiveCategory::BuildScript,
-                "dependency" => SensitiveCategory::Dependency,
-                _ => anyhow::bail!(
-                    "invalid category '{}' on line {} in {}: expected ci_cd, credentials, build_script, or dependency",
+            let Some(category) = SensitiveCategory::from_name(category_str) else {
+                anyhow::bail!(
+                    "invalid category '{}' on line {} in {}: expected ci_cd, credentials, build_script, dependency, or editor_task",
                     category_str,
                     line_num + 1,
                     path
-                ),
+                );
             };
 
             let pattern = SensitivePattern::new(pattern_str, category)
@@ -224,6 +267,27 @@ impl SensitivePathConfig {
             }
         }
         matches
+    }
+
+    /// Which categories a set of file paths touches.
+    pub fn categories_touched<'a, I>(&self, paths: I) -> [bool; SensitiveCategory::COUNT]
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
+        let mut touched = [false; SensitiveCategory::COUNT];
+        for file_path in paths {
+            let file_name = Path::new(file_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(file_path);
+            for pattern in &self.patterns {
+                let slot = &mut touched[pattern.category.index()];
+                if !*slot && (pattern.pattern.matches(file_path) || pattern.pattern.matches(file_name)) {
+                    *slot = true;
+                }
+            }
+        }
+        touched
     }
 
     /// Check if the config has any patterns.

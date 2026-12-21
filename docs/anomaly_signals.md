@@ -56,6 +56,8 @@ Each actor profile includes:
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--min-signal-kinds <N>` | 2 | Different kinds of evidence a commit needs before it is reported, on top of `--threshold`. `1` reports on the score alone. Lowered, with a warning, when the active signals cover fewer kinds |
+| `--keep-copies` | off | With `--all-branches`, score every cherry-picked copy of a change separately. By default a change on several branches is scored once |
 | `--no-merge-diff` | off | Do not compute what each merge commit itself introduced. Merges then show no files and `merge_size_outlier` cannot fire |
 | `--enable-signal <NAME>` | - | Run only the named signals (repeatable) |
 | `--disable-signal <NAME>` | - | Skip the named signals (repeatable) |
@@ -67,6 +69,7 @@ Each actor profile includes:
 
 Detects commits where size metrics are statistical outliers for the actor.
 
+- **Kind of evidence**: size
 - **Metrics checked**: additions, deletions, files_changed
 - **Trigger**: Any metric ≥ 2 z-scores above actor's mean
 - **Weight**: `min(largest z-score, 3.0)`. One signal per commit, however many metrics are outliers (ADR-008)
@@ -74,7 +77,7 @@ Detects commits where size metrics are statistical outliers for the actor.
 - **Notes**:
   - Package manager lockfiles are excluded from size calculations (see ADR-005)
   - Merge commits are skipped; `merge_size_outlier` covers them, so a merge is not counted twice
-  - Size alone tops out at 3.0, which equals the default `--threshold`. Use `--threshold 3.5` to require a second signal
+  - Size alone tops out at 3.0, which equals the default `--threshold`, but size is one kind of evidence and a commit needs two to be reported (ADR-010)
 - **Research**: Core factor in Anomalicious (ICSE 2021) - "outlier change properties"
 
 ### off_hours
@@ -83,6 +86,7 @@ Detects commits made during unusual hours for the actor based on their individua
 
 Unlike fixed "office hours" detection, this signal adapts to each contributor's typical schedule. A developer who normally commits at 2am won't be flagged for late-night commits, but would be flagged for a 9am commit if that's unusual for them.
 
+- **Kind of evidence**: timing
 - **How it works**: Builds a per-actor histogram of commit times (by UTC hour) from baseline data, then calculates what percentage of the actor's commits occurred at each hour
 - **Trigger**: Commit hour accounts for ≤5% of actor's historical commits
 - **Requirements**: Actor must have ≥20 commits for signal to fire (ensures statistical significance)
@@ -98,6 +102,7 @@ Unlike fixed "office hours" detection, this signal adapts to each contributor's 
 
 Detects commits where author and committer identities differ after alias normalization.
 
+- **Kind of evidence**: identity
 - **Trigger**: Author email ≠ committer email (after alias resolution), and committer is not in CI allowlist
 - **Weight**:
   - Base: 1.0
@@ -111,6 +116,7 @@ Detects commits where author and committer identities differ after alias normali
 
 Detects unusually large changes made within an actor's first N commits.
 
+- **Kind of evidence**: size
 - **Trigger**: Commit is within actor's first-commit window AND size > 2 z-scores above repo-wide first-commit baseline
 - **Weight**: The z-score value
 - **CLI flags**: `--first-commit-window` to configure N (default: 3)
@@ -121,24 +127,37 @@ Detects unusually large changes made within an actor's first N commits.
 
 Detects commits that modify security-sensitive files or directories.
 
+- **Kind of evidence**: target
 - **Trigger**: Commit modifies files matching sensitive path patterns
-- **Default patterns**:
-  - CI/CD (base weight 1.0): `.github/workflows/*`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`, `.travis.yml`
-  - Dependencies (base weight 0.5): `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
-  - Credentials (base weight 1.0): `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
-  - Build scripts (base weight 1.0): `Makefile`, `build.sh`, `Dockerfile`, `docker-compose.yml`
+- **Default patterns** (a pattern is tried against the whole path and against the file name; `*` also matches `/`):
+  - CI/CD, `ci_cd` (base weight 1.0): `.github/workflows/*`, `.github/actions/*`, `action.yml`, `action.yaml`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/*`, `.travis.yml`
+  - Dependencies, `dependency` (base weight 0.5): `package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `*.lock`
+  - Credentials, `credentials` (base weight 1.0): `*.pem`, `*.key`, `.env*`, `*secret*`, `*credential*`
+  - Build scripts, `build_script` (base weight 1.0): `Makefile`, `Makefile.am`, `build.sh`, `Dockerfile`, `docker-compose.yml`, `configure.ac`, `*.m4`, `CMakeLists.txt`, `*.cmake`, `meson.build`, `build.gradle`, `build.gradle.kts`, `pom.xml`, `build.xml`, `setup.py`, `build.rs`, `*.config.js`, `*.config.cjs`, `*.config.mjs`, `*.config.ts`
+  - Editor tasks, `editor_task` (base weight 1.0): `.vscode/tasks.json`, at the root or in any folder below it (`*/.vscode/tasks.json`)
 - **Weight formula**:
-  - `weight = base_weight + rarity_bonus`
-  - rarity_bonus: +1.0 if actor's sensitive touch rate < 5%, +0.5 if < 10%, else 0.0
+  - `weight = base_weight + rarity_bonus`, computed for each category the commit touches; the highest wins
+  - The rarity bonus asks whether the actor is one of the people who normally edit that category **in this repository**, counting only commits made before this one (in `git log` order):
+    - +1.0 when the actor made under 5% of the repository's earlier edits in the category, and fewer than 10 of them
+    - +0.5 when under 10%, and fewer than 20
+    - 0.0 otherwise, and 0.0 when nobody edited the category before (there are no usual editors to compare with)
   - Final range: 0.5 to 2.0
+- **Value**: `paths=[...] category=<winning category> prior_edits=<actor's earlier edits> repo_prior_edits=<everyone's earlier edits> files=<matches>`
 - **CLI flags**: `--sensitive-paths` for user-provided patterns file (format: `pattern:category` per line)
-- **Notes**: Categories are ci_cd, credentials, build_script, dependency
-- **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; core Anomalicious factor
+- **Notes**:
+  - Categories are ci_cd, credentials, build_script, dependency, editor_task
+  - Changed 2026-12-21 (ADR-012). The bonus used to depend on the actor's own rate of touching sensitive files. A new identity whose few commits all touch such files has a high rate, so it got no bonus: the event-stream attacker (7 of 16 commits on `package.json`) and a single-commit bot adding a workflow both scored the minimum
+  - The count cap (10 and 20) matters in large repositories, where everyone's share is small: someone with 30 earlier edits knows the files however small their share
+  - Limit: the first edit a category ever gets has no bonus, however old the repository is. A new identity that adds the first workflow or the first `.vscode/tasks.json` to an established repository scores 2.0 with `new_author` and is not reported; where one earlier edit exists the same commit scores 3.0 and is (ISSUE-018, planned)
+  - Limit: with `--since`, earlier edits are counted inside the window only, so an author whose edits are older than the window is weighed as an outsider (ISSUE-016, planned)
+  - Build files added 2026-12-21 are edited often in C and JavaScript projects. On xz the wider list alone raised the number of commits reaching 3.0 from 165 to 199
+- **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; the xz backdoor's loader was an `.m4` file; PolinRider (2026) planted payloads in `*.config.js` files and `.vscode/tasks.json`; core Anomalicious factor
 
 ### file_ownership_anomaly
 
 Detects when a contributor modifies files in directories they had never touched before that commit.
 
+- **Kind of evidence**: location
 - **Trigger**: >50% of files in a commit are in unfamiliar directories (at depth 2, e.g., `src/auth/`)
 - **What "unfamiliar" means**: the scored commit is the actor's first commit in that directory. The baseline stores, per actor, each directory and the SHA of the actor's earliest commit touching it. A directory is unfamiliar only in that one commit
 - **Requirements**: Actor must have ≥5 commits **before** this one. The count is of earlier commits, not the actor's final total, so a prolific actor's first commits do not fire
@@ -158,6 +177,7 @@ Detects when a contributor modifies files in directories they had never touched 
 
 Detects large delta between author_time and committer_time.
 
+- **Kind of evidence**: dates
 - **Trigger**: Gap between timestamps exceeds 7 days (604,800 seconds)
 - **Weight**:
   - Formula: `1.0 + 0.5 * log2(gap_days / 7)`
@@ -170,6 +190,7 @@ Detects large delta between author_time and committer_time.
 
 Detects commits with a high ratio of binary files.
 
+- **Kind of evidence**: content
 - **Trigger**: ≥50% of files in commit are binary (numstat "-" entries) AND commit has ≥2 files
 - **Weight**:
   - Formula: `ratio * (1 + 0.5 * log2(binary_count))`
@@ -182,6 +203,7 @@ Detects commits with a high ratio of binary files.
 
 Detects merge commits with unusual size characteristics.
 
+- **Kind of evidence**: size
 - **Trigger**: Commit is a merge (>1 parent) AND any size metric (additions, deletions, files_changed) is ≥2 z-scores above actor's mean
 - **What is measured**: merges are read with `git log --diff-merges=remerge`, so a merge shows only what the merge commit itself introduced (conflict resolutions, content added during the merge). The merged branch's own commits are scored separately and are not re-counted here
 - **Weight**:
@@ -198,6 +220,7 @@ Detects merge commits with unusual size characteristics.
 
 Detects commits with unusual message patterns.
 
+- **Kind of evidence**: message
 - **Anomalies detected**:
   - Empty or short messages (< 10 chars) - `type=short`
   - Generic messages ("fix", "update", "changes", "wip", "tmp", "test") on large commits (z > 2) - `type=generic_on_large`
@@ -214,6 +237,7 @@ Detects commits with unusual message patterns.
 
 Detects unsigned commits from identities whose commits are normally signed (SIG-017).
 
+- **Kind of evidence**: signing
 - **Trigger**: Commit has no signature AND at least one of:
   - the author's commits are ≥80% signed (author has ≥5 commits)
   - the committer's commits are ≥80% signed (committer has ≥5 commits)
@@ -228,6 +252,110 @@ Detects unsigned commits from identities whose commits are normally signed (SIG-
   - No CI allowlist exemption: a bot that never signs has a low rate and stays quiet, while an unsigned commit claiming an always-signing committer is exactly what should fire
 - **Notes**: Signature presence is read from the raw commit object and is **not verified**. Rates include the commit being scored. Silent for identities that never sign
 - **Research**: An attacker with a stolen or spoofed identity can set the email fields but cannot produce the victim's signature
+
+### commit_older_than_parent
+
+Detects a commit whose committer date is earlier than its parent's (SIG-018).
+
+- **Kind of evidence**: dates
+- **Trigger**: The commit's committer time is more than 1 day before the committer time of its most recently committed parent
+- **Weight**: 1.5; 2.5 when the commit predates its parent by 30 days or more
+- **Value**: `days_before_parent=20.0`
+- **Why**: a commit is made after the commit it builds on. A date before the parent's was set by hand or copied. History-rewriting attacks copy a real commit's dates onto a new commit and attach it to the current tip (Trivy tag hijack, ForceMemo)
+- **Innocent causes**: `git rebase --committer-date-is-author-date`, `git am --committer-date-is-author-date`, a machine with a wrong clock
+- **Base rate** (2026-12-21): 5 of 3,207 commits in xz, 27 of 152,157 in php-src, 0 in event-stream, minimap and thegreatsuspender. None predates its parent by 30 days
+- **How it is read**: the parent comes later in the `git log` stream, so its date is looked up through the `git cat-file --batch` process that already reads signatures. No dates are stored (ADR-001). A parent missing from a shallow clone is skipped
+- **Notes**: runs on copies too (see "Copies of a commit")
+
+### tag_only_commit
+
+Detects a tag that points at a commit on no branch (SIG-019).
+
+- **Kind of evidence**: refs
+- **Trigger**: A tag points at the commit, and no local or remote-tracking branch contains it
+- **Weight**: 1.5
+- **Value**: `tags=[v1, v1.0.1]`
+- **Why**: a release is normally tagged on a branch commit. A hijacked tag points at a commit made off to the side, so everyone installing the tag gets it while every branch looks untouched (actions-cool and the Trivy tag hijack, both in `docs/project_notes/research.md`)
+- **Innocent causes**: projects that tag release commits which are never merged back
+- **Requirements**: the scan reaches such commits only with `--all-branches`, or when the checked-out commit is itself such a tag. A repository with no branch at all (a CI checkout of one tag) is skipped: every tag would qualify
+- **Base rate** (2026-12-21): 2 of 266 tags in minimap; 0 in event-stream, xz and thegreatsuspender. Not measured on php-src, whose test clone holds one branch
+- **How it is read**: `git for-each-ref refs/tags` and `git rev-list --tags --not --branches --remotes`, once per scan (`src/refs.rs`). Only tagged commits are kept in memory
+- **Limits**: a tag that was moved to another commit **on** a branch is not detected. Git keeps no record of where a tag used to point
+
+### new_author
+
+Adds weight to other evidence when the commit's author first appeared recently (SIG-020).
+
+- **Kind of evidence**: tenure
+- **Trigger**: All of:
+  - another signal of kind size, content, target, location, timing, message or refs fired on the commit
+  - the author's first commit in the scanned history is at most 30 days before this commit (author dates)
+  - the author's first commit came more than 30 days after the history's first commit (founders are not new)
+  - the scan is not limited with `--since`
+- **Weight**: 1.0 within 7 days of the author's first commit, 0.5 within 30 days
+- **Value**: `days_since_first_commit=4.6 earlier_commits=8`
+- **Corroboration only**: being new is not suspicious, so the signal never fires alone. It does not corroborate identity, signing or date signals: a newcomer has no push access, so their patch is normally committed by someone else, later, and `author_committer_mismatch` already weighs a new author more. Without that exclusion 46 more xz commits would reach the threshold on two kinds: patches by 40 different authors, 45 of them committed by the project's maintainer, one of them authored under the attacker's identity
+- **Notes**:
+  - "Author" is the author email after alias resolution. An established person committing under a new address looks new; map the address with `--aliases` if it is known
+  - A commit forged under an established identity has that identity's tenure and does not fire
+  - It does not run with `--since`, and a warning says so. A windowed scan sees every author's first commit inside the window, so someone who was quiet until then would look new (ISSUE-016, planned)
+  - Limit: tenure is measured between author dates, which the author sets. An identity can backdate its first commit by 31 days or more and no longer count as new. The backdated commit shows a dates signal, which alone is held back (ISSUE-017, planned)
+- **Research**: the event-stream attacker's malicious commit came 5 days after their first. Anomalicious uses 7 days in its contributor-trust rules (T6)
+
+## Kinds of evidence and the reporting rule
+
+Every signal belongs to one kind of evidence (`--list-signals` shows them):
+
+| Kind | Question it answers | Signals |
+|------|---------------------|---------|
+| size | How much changed, against the actor's habits? | `size_outlier`, `merge_size_outlier`, `first_time_large_change` |
+| content | What type of content changed? | `binary_heavy` |
+| target | What can the changed files do? | `sensitive_path` |
+| location | Has the actor worked here before? | `file_ownership_anomaly` |
+| identity | Who committed it? | `author_committer_mismatch` |
+| signing | Is it signed, against the habits of the identities on it? | `unsigned_commit_anomaly` |
+| dates | What do the commit's own dates say? | `author_committer_time_gap`, `commit_older_than_parent` |
+| timing | When did the author work, against their habits? | `off_hours` |
+| message | How does the commit describe itself? | `message_anomaly` |
+| refs | How do branches and tags point at it? | `tag_only_commit` |
+| tenure | How long has the author been here? | `new_author` |
+
+A commit is **reported** when both hold (ADR-010):
+
+1. its score, the sum of its signal weights, is at least `--threshold` (default 3.0)
+2. its signals span at least `--min-signal-kinds` different kinds (default 2)
+
+- **Why kinds and not signals**: signals of one kind fire together for one ordinary reason. A newcomer's one big commit is large on two size signals, and a commit dated before its parent was usually also committed long after it was written. Counting those twice is not more evidence
+- **What it holds back**: in the four small test histories, 85 commits reach 3.0 on one kind. 66 are `size_outlier` alone, 17 are `author_committer_time_gap` alone, one is a large merge and one is binary-heavy
+- **Why identity and dates are different kinds**: an applied patch shows both, a different committer and a later commit date, for one ordinary reason, and the first version of this rule put them in one kind. That held back a planted commit in the shape of a rewritten history: a commit that copies the author name, author date and subject line of a real commit by a one-time contributor, carries different file changes, and was committed 120 days later under a committer email the repository has never seen. The tool reported that commit before the rule existed, so the kinds were split. It is reported with and without `--all-branches`. The cost is that a patch applied weeks later by a maintainer is still reported: the split added 12 reported commits in xz, which have this pair and nothing else, and 847 in php-src. The evidence for the split is one planted commit, not a real attack
+- **Why identity and signing are different kinds**: when someone else commits an author's work, the author's signature is gone for the same reason, and at first both signals were one kind. That held back a planted commit the tool reported before the rule existed: a small unsigned commit in the name of an author who always signs, committed by an identity the repository has never seen (score 3.0). Review found it, and `unsigned_commit_anomaly` became its own kind. The cost is one more reported commit in php-src and none in the other four histories. Few authors in those histories sign, so the cost in a project where everyone signs is not known
+- **Why `sensitive_path` and `file_ownership_anomaly` are different kinds**: they often fire together, on someone's first edit to a CI or build directory. That pairing is rare and is the compromised-account case the tool exists for, so it is reported. Treating them as one kind would hold back 206 more commits on php-src (5,628 reported against 5,834) and one on xz
+- **`--threshold 0`** lists every commit and ignores the kinds rule
+- **`--min-signal-kinds 1`** restores reporting on the score alone
+- **Fewer active signals**: with `--enable-signal` or `--disable-signal` the active signals may cover fewer kinds than `--min-signal-kinds`. The requirement is then lowered to what they can reach, with a warning, so that a scan limited to one signal does not come back empty. `scan.min_signal_kinds` in the report is the value applied
+- **In the report**: each commit has `signal_kinds`; `stats.held_back_count` counts commits that reached the threshold on too few kinds
+- **Measured effect** (2026-12-21, default settings, before → after all of that day's changes): xz 172 → 158 reported, minimap 101 → 85, thegreatsuspender 72 → 63, php-src 6,033 → 5,834, event-stream 10 → 14. No labelled malicious commit that was reported before is lost, and the three planted attack-shaped commits are reported
+- **The threshold was left at 3.0 on purpose.** At 2.5 with two kinds the event-stream payload (2.5) is reported, but the report grows past its old size (xz 226 against 172 before these changes, php-src 8,083 against 6,033), and that commit and the first forged php-src commit both sit exactly on 2.5. Nine labelled commits are too few to move a default onto them. Use `--threshold 2.5` when a wider net is worth it
+
+## Copies of a commit
+
+With `--all-branches` the same change often appears several times: where it was written, and on each release branch it was cherry-picked to. By default such copies are recognised and the change is scored once (ADR-011).
+
+- **What counts as a copy**: two things must hold. Merges and commits without file changes are never copies
+  - The same author name and email, author date, subject line, and files with the same added and deleted line counts as an older commit. This is read from `git log` on the baseline pass and only makes the commits candidates
+  - The same content. Between the passes the candidates are compared by `git patch-id` over each one's diff with no context lines (`git diff-tree -U0`). The added and removed lines must be equal; the lines around them may differ, as they do on another branch. For a binary file the old and new content must be equal
+- **Which one is the original**: the oldest in `git log` order. This may be a commit on a release branch and not the one on the main branch, when both were made at about the same time
+- **What happens to a copy**:
+  - It does not count again in its author's baselines
+  - It is scored only by signals that read something a copy has of its own and a cherry-pick does not explain: `unsigned_commit_anomaly` (on the committer's signing habit only; whoever made the copy did the signing), `commit_older_than_parent`, `tag_only_commit`
+  - `author_committer_mismatch` and `author_committer_time_gap` do not run on it. A different committer and a later commit date are what a cherry-pick is
+  - In the report it carries `copy_of` (the original's hash). The original carries `copies` (the copies' hashes)
+- **Why content is compared**: whoever forges a commit chooses its author, dates, subject, files and line counts. Recognising copies by those alone let a forged commit pass as a cherry-pick and lose every signal but three; that was found in review and fixed before the feature was merged (see `bugs.md`, 2026-12-21)
+- **A candidate with other content** is scored in full, as a commit of its own. A backport that was reworded to fit an older branch is in this group
+- **Limit**: a commit with the metadata **and** the exact content of an older commit is a copy whoever made it, so its different committer and later commit date are not scored. Its content is the original's, which is scored
+- **Cost**: one `git diff-tree` and one `git patch-id` process between the passes, over the candidates only
+- **CLI flags**: `--keep-copies` scores every copy as a separate commit, as before 2026-12-21
+- **Effect** (xz, every branch, 4,817 commits): 2,531 commits share a key with another, and comparing them takes about 0.6 seconds. 1,358 are copies. 25 change other lines than the older commit they resemble: backports on release branches, adapted to the older code. 21 of those are scored in full, the other 4 are copies of one of the 21, and 10 are reported, each on its later commit date plus one other kind of evidence. 205 commits are reported in all; with `--keep-copies` the same build reports 597
 
 ## Signature data
 
@@ -307,6 +435,13 @@ These signals require expensive operations or external data:
 - `MIN_COMMITS_FOR_LENGTH_SIGNAL`: 5 - Minimum commits before length_outlier can fire
 - `SIGNED_RATE_THRESHOLD`: 0.8 - Share of signed commits at or above which an identity "normally signs"
 - `MIN_COMMITS_FOR_SIGNING_SIGNAL`: 5 - Commits an identity needs before its signing rate is used
+- `OUTSIDER_SHARE`: 0.05, `OUTSIDER_MAX_EDITS`: 10 - Share of a category's earlier edits, and count, below which sensitive_path adds its full rarity bonus
+- `OCCASIONAL_SHARE`: 0.10, `OCCASIONAL_MAX_EDITS`: 20 - The same pair for half the bonus
+- `OLDER_THAN_PARENT_TOLERANCE_SECS`: 86,400 - How far before its parent a commit may be dated before commit_older_than_parent fires
+- `LONG_BACKDATE_DAYS`: 30 - From this many days before the parent, commit_older_than_parent weighs 2.5
+- `NEW_AUTHOR_DAYS`: 30 - How long after their first commit an author counts as new
+- `VERY_NEW_AUTHOR_DAYS`: 7 - Within this many days new_author carries its full weight
+- `DEFAULT_PATTERNS` (`src/sensitive_paths.rs`) - The default sensitive patterns, by category
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 
@@ -325,7 +460,8 @@ This signal design is informed by academic research and real-world attack analys
   - URL: https://www.microsoft.com/en-us/research/publication/anomalicious-automated-detection-of-anomalous-and-potentially-malicious-commits-on-github/
   - Authors: D. Gonzalez, T. Zimmermann, P. Godefroid, M. Schäfer
   - Key contribution: 5-factor detection model (outlier properties, sensitive files, file history, PRs, contributor trust)
-  - Results: Identified 53.33% of malicious commits while flagging <1% of commits in most repos
+  - Results: found 8 of 15 known-malicious commits (53.33%) with thresholds tuned on those 15 repositories. Its "under 1% of commits flagged" figure is from a separate run on 100 npm repositories with stricter thresholds, so the two numbers do not describe one configuration
+  - This tool shares the paper's premise, not its rules: see `docs/project_notes/research.md`, "The Tool Shares the Paper's Premise, Not Its Rules"
 
 - **SoK: Taxonomy of Attacks on Open-Source Software Supply Chains** (IEEE S&P)
   - URL: https://oaklandsok.github.io/papers/ladisa2023.pdf

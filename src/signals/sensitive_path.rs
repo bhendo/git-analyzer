@@ -2,13 +2,46 @@
 
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
+use crate::sensitive_paths::SensitiveCategory;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
+
+/// Share of the repository's earlier edits in a category below which the
+/// actor is an outsider to it, and the most such edits an outsider can have.
+pub const OUTSIDER_SHARE: f64 = 0.05;
+pub const OUTSIDER_MAX_EDITS: u64 = 10;
+/// The same pair for an occasional editor, who gets half the bonus.
+pub const OCCASIONAL_SHARE: f64 = 0.10;
+pub const OCCASIONAL_MAX_EDITS: u64 = 20;
 
 /// Detects commits that modify security-sensitive files.
-/// Weight is calculated as: base_weight + rarity_bonus
-/// where rarity_bonus depends on how often the actor touches sensitive paths.
+///
+/// Weight is the category's base weight plus a rarity bonus. The bonus asks
+/// whether this actor is one of the people who normally edit that category of
+/// file in this repository, counting only commits made before this one.
+///
+/// The actor's own rate is deliberately not used. A new identity whose few
+/// commits all touch sensitive files has a high rate, which made the commits
+/// most worth a look the ones that got no bonus.
 pub struct SensitivePathDetector;
+
+/// How unusual it is for this actor to edit a category, given how many of
+/// the repository's earlier edits to it were theirs.
+pub fn rarity_bonus(actor_prior: u64, repo_prior: u64) -> f64 {
+    // Nobody edited this category before, so there are no usual editors to
+    // compare with. Whoever sets a project up is in this position.
+    if repo_prior == 0 {
+        return 0.0;
+    }
+    let share = actor_prior as f64 / repo_prior as f64;
+    if share < OUTSIDER_SHARE && actor_prior < OUTSIDER_MAX_EDITS {
+        1.0
+    } else if share < OCCASIONAL_SHARE && actor_prior < OCCASIONAL_MAX_EDITS {
+        0.5
+    } else {
+        0.0
+    }
+}
 
 impl SignalDetector for SensitivePathDetector {
     fn name(&self) -> &'static str {
@@ -19,7 +52,11 @@ impl SignalDetector for SensitivePathDetector {
         "Detect commits that modify security-sensitive files"
     }
 
-    fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
+    fn kind(&self) -> SignalKind {
+        SignalKind::Target
+    }
+
+    fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {
         if ctx.sensitive_paths.is_empty() {
             return vec![];
         }
@@ -35,23 +72,26 @@ impl SignalDetector for SensitivePathDetector {
             return vec![];
         }
 
-        // Calculate rarity bonus based on actor's touch rate
-        let touch_rate = baseline.sensitive_touch_rate();
-        let rarity_bonus = if touch_rate < 0.05 {
-            1.0
-        } else if touch_rate < 0.10 {
-            0.5
-        } else {
-            0.0
+        // Score each category the commit touches and keep the highest.
+        let mut best: Option<(SensitiveCategory, f64)> = None;
+        for category in SensitiveCategory::ALL {
+            if !all_matches.iter().any(|m| m.category == category) {
+                continue;
+            }
+            let index = category.index();
+            let weight = category.base_weight()
+                + rarity_bonus(
+                    ctx.sensitive_history.actor[index],
+                    ctx.sensitive_history.repo[index],
+                );
+            if best.is_none_or(|(_, current)| weight > current) {
+                best = Some((category, weight));
+            }
+        }
+        let Some((category, weight)) = best else {
+            return vec![];
         };
-
-        // Find the highest base weight among matches
-        let max_base_weight: f64 = all_matches
-            .iter()
-            .map(|m| m.category.base_weight())
-            .fold(0.0, f64::max);
-
-        let weight = max_base_weight + rarity_bonus;
+        let index = category.index();
 
         // Format paths for output: path(pattern)
         let paths_str: Vec<String> = all_matches
@@ -62,9 +102,11 @@ impl SignalDetector for SensitivePathDetector {
         vec![Signal {
             signal_type: "sensitive_path".to_string(),
             value: format!(
-                "paths=[{}] touch_rate={:.3} files={}",
+                "paths=[{}] category={} prior_edits={} repo_prior_edits={} files={}",
                 paths_str.join(", "),
-                touch_rate,
+                category.name(),
+                ctx.sensitive_history.actor[index],
+                ctx.sensitive_history.repo[index],
                 all_matches.len()
             ),
             weight,
@@ -75,88 +117,151 @@ impl SignalDetector for SensitivePathDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git_log::GitFileStat;
+    use crate::git_log::{GitCommit, GitFileStat};
     use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
+    use crate::signals::SensitiveHistory;
 
-    #[test]
-    fn sensitive_path_detects_cicd_files() {
-        let mut baseline = make_baseline_with_commits(30, 14);
-        baseline.sensitive_path_touches = 0; // No prior sensitive touches
+    fn commit_touching(paths: &[&str]) -> GitCommit {
         let mut commit = make_commit(100, 50, 1, 14);
-        commit.files = vec![GitFileStat {
-            additions: Some(100),
-            deletions: Some(50),
-            path: ".github/workflows/ci.yml".to_string(),
-        }];
+        commit.files = paths
+            .iter()
+            .map(|path| GitFileStat {
+                additions: Some(10),
+                deletions: Some(5),
+                path: path.to_string(),
+            })
+            .collect();
+        commit
+    }
+
+    /// Earlier edits in one category: (by the actor, by anyone).
+    fn history(category: SensitiveCategory, actor: u64, repo: u64) -> SensitiveHistory {
+        let mut history = SensitiveHistory::default();
+        history.actor[category.index()] = actor;
+        history.repo[category.index()] = repo;
+        history
+    }
+
+    fn weight_of(commit: &GitCommit, history: SensitiveHistory) -> Option<f64> {
         let fixture = TestFixture::with_sensitive_defaults();
-        let ctx = fixture.context(&commit);
-
-        let detector = SensitivePathDetector;
-        let signals = detector.detect(&ctx, &baseline);
-
-        assert_eq!(signals.len(), 1);
-        let signal = &signals[0];
-        assert_eq!(signal.signal_type, "sensitive_path");
-        assert!(signal.value.contains(".github/workflows/ci.yml"));
-        // Base weight 1.0 (CI/CD) + rarity bonus 1.0 (touch_rate=0) = 2.0
-        assert!((signal.weight - 2.0).abs() < 0.01);
+        let ctx = fixture.context_with_sensitive_history(commit, history);
+        let baseline = make_baseline_with_commits(30, 14);
+        let signals = SensitivePathDetector.detect(&ctx, &baseline);
+        assert!(signals.len() <= 1);
+        signals.first().map(|signal| {
+            assert_eq!(signal.signal_type, "sensitive_path");
+            signal.weight
+        })
     }
 
     #[test]
-    fn sensitive_path_detects_dependency_files() {
-        let mut baseline = make_baseline_with_commits(30, 14);
-        baseline.sensitive_path_touches = 2; // touch_rate = 2/30 = 0.067 (< 10%)
-        let mut commit = make_commit(100, 50, 1, 14);
-        commit.files = vec![GitFileStat {
-            additions: Some(100),
-            deletions: Some(50),
-            path: "Cargo.toml".to_string(),
-        }];
-        let fixture = TestFixture::with_sensitive_defaults();
-        let ctx = fixture.context(&commit);
+    fn an_outsider_to_the_ci_files_gets_the_full_bonus() {
+        let commit = commit_touching(&[".github/workflows/ci.yml"]);
+        // Others made all 40 earlier CI edits.
+        let weight = weight_of(&commit, history(SensitiveCategory::CiCd, 0, 40)).unwrap();
+        assert!((weight - 2.0).abs() < 0.01, "base 1.0 + bonus 1.0, got {weight}");
+    }
 
-        let detector = SensitivePathDetector;
-        let signals = detector.detect(&ctx, &baseline);
+    #[test]
+    fn an_occasional_editor_gets_half_the_bonus() {
+        let commit = commit_touching(&["Cargo.toml"]);
+        // 3 of 40 earlier dependency edits: 7.5% of them.
+        let weight = weight_of(&commit, history(SensitiveCategory::Dependency, 3, 40)).unwrap();
+        assert!((weight - 1.0).abs() < 0.01, "base 0.5 + bonus 0.5, got {weight}");
+    }
+
+    #[test]
+    fn a_usual_editor_gets_no_bonus() {
+        let commit = commit_touching(&[".gitlab-ci.yml"]);
+        let weight = weight_of(&commit, history(SensitiveCategory::CiCd, 20, 40)).unwrap();
+        assert!((weight - 1.0).abs() < 0.01, "base 1.0 only, got {weight}");
+    }
+
+    #[test]
+    fn a_new_identity_whose_commits_all_touch_sensitive_files_is_an_outsider() {
+        // The event-stream case: 2 of the repository's 129 earlier edits to
+        // package.json, by someone with a handful of commits. The actor's own
+        // rate is high, which used to cancel the bonus.
+        let commit = commit_touching(&["package.json"]);
+        let weight = weight_of(&commit, history(SensitiveCategory::Dependency, 2, 129)).unwrap();
+        assert!((weight - 1.5).abs() < 0.01, "base 0.5 + bonus 1.0, got {weight}");
+    }
+
+    #[test]
+    fn the_first_edit_in_a_category_has_no_usual_editors_to_compare_with() {
+        let commit = commit_touching(&[".github/workflows/ci.yml"]);
+        let weight = weight_of(&commit, SensitiveHistory::default()).unwrap();
+        assert!((weight - 1.0).abs() < 0.01, "base 1.0 only, got {weight}");
+    }
+
+    #[test]
+    fn a_small_share_of_a_large_history_is_not_rare_once_the_count_is_high() {
+        // 30 of 20,000 is 0.15%, but someone with 30 such edits knows the files.
+        assert_eq!(rarity_bonus(30, 20_000), 0.0);
+        assert_eq!(rarity_bonus(12, 20_000), 0.5);
+        assert_eq!(rarity_bonus(9, 20_000), 1.0);
+    }
+
+    #[test]
+    fn categories_are_judged_separately_and_the_highest_wins() {
+        // A regular editor of the dependency file who has never touched CI.
+        let commit = commit_touching(&["package.json", ".github/workflows/release.yml"]);
+        let mut history = history(SensitiveCategory::Dependency, 60, 100);
+        history.repo[SensitiveCategory::CiCd.index()] = 25;
+        let fixture = TestFixture::with_sensitive_defaults();
+        let ctx = fixture.context_with_sensitive_history(&commit, history);
+        let baseline = make_baseline_with_commits(30, 14);
+        let signals = SensitivePathDetector.detect(&ctx, &baseline);
 
         assert_eq!(signals.len(), 1);
-        let signal = &signals[0];
-        assert_eq!(signal.signal_type, "sensitive_path");
-        // Base weight 0.5 (Dependency) + rarity bonus 0.5 (touch_rate < 10%) = 1.0
-        assert!((signal.weight - 1.0).abs() < 0.01);
+        assert!((signals[0].weight - 2.0).abs() < 0.01);
+        assert!(signals[0].value.contains("category=ci_cd"), "{}", signals[0].value);
+        assert!(signals[0].value.contains("prior_edits=0 repo_prior_edits=25"));
+        assert!(signals[0].value.contains("package.json(package.json)"));
     }
 
     #[test]
     fn sensitive_path_no_signal_for_regular_files() {
-        let baseline = make_baseline_with_commits(30, 14);
         let commit = make_commit(100, 50, 5, 14); // Regular files (file0.rs, etc.)
-        let fixture = TestFixture::with_sensitive_defaults();
-        let ctx = fixture.context(&commit);
-
-        let detector = SensitivePathDetector;
-        let signals = detector.detect(&ctx, &baseline);
-
-        assert!(signals.is_empty());
+        assert!(weight_of(&commit, SensitiveHistory::default()).is_none());
     }
 
     #[test]
-    fn sensitive_path_lower_bonus_for_frequent_touchers() {
-        let mut baseline = make_baseline_with_commits(30, 14);
-        baseline.sensitive_path_touches = 15; // touch_rate = 15/30 = 50% (no bonus)
-        let mut commit = make_commit(100, 50, 1, 14);
-        commit.files = vec![GitFileStat {
-            additions: Some(100),
-            deletions: Some(50),
-            path: ".gitlab-ci.yml".to_string(),
-        }];
-        let fixture = TestFixture::with_sensitive_defaults();
-        let ctx = fixture.context(&commit);
-
-        let detector = SensitivePathDetector;
-        let signals = detector.detect(&ctx, &baseline);
-
-        assert_eq!(signals.len(), 1);
-        let signal = &signals[0];
-        // Base weight 1.0 (CI/CD) + rarity bonus 0.0 (touch_rate >= 10%) = 1.0
-        assert!((signal.weight - 1.0).abs() < 0.01);
+    fn build_files_action_definitions_and_editor_tasks_are_sensitive() {
+        for path in [
+            "m4/build-to-host.m4",
+            "configure.ac",
+            "CMakeLists.txt",
+            "cmake/tuklib_common.cmake",
+            "pom.xml",
+            "app/build.gradle.kts",
+            "setup.py",
+            "build.rs",
+            "vite.config.js",
+            "postcss.config.mjs",
+            "action.yml",
+            ".github/actions/setup/run.sh",
+            ".vscode/tasks.json",
+            "packages/app/.vscode/tasks.json",
+        ] {
+            let commit = commit_touching(&[path]);
+            assert!(
+                weight_of(&commit, SensitiveHistory::default()).is_some(),
+                "{path} should match a default sensitive pattern"
+            );
+        }
+        for path in [
+            "src/config.js",
+            "docs/building.md",
+            ".vscode/settings.json",
+            "packages/app/.vscode/settings.json",
+            "docs/tasks.json",
+        ] {
+            let commit = commit_touching(&[path]);
+            assert!(
+                weight_of(&commit, SensitiveHistory::default()).is_none(),
+                "{path} should not match"
+            );
+        }
     }
 }

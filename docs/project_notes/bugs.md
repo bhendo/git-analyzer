@@ -76,6 +76,36 @@ Use bullet lists for simplicity. Older entries can be manually removed when they
 - **Solution**: Rows under a merge with more than two parents are not counted as unparsed when merge diffs are on; the merge shows no files
 - **Prevention**: `tests/e2e.rs` builds a three-branch merge and asserts the counter stays 0
 
+### 2026-12-21 - A Forged Commit Could Pass as a Cherry-Picked Copy
+- **Issue**: With `--all-branches`, a commit given the author, author date, subject, files and line counts of a real commit was taken for its copy and scored 0. With `--keep-copies` the same commit scored 5.05 on three kinds. Found in review, before the copy feature was merged
+- **Root Cause**: Copies were recognised by a key of metadata and line counts only. Whoever forges a commit chooses all of those, and a binary file has no line counts
+- **Solution**: A shared key only makes commits candidates. Between the passes their content is compared (`git diff-tree -U0 | git patch-id --stable`), and only equal content makes a copy (ADR-011, revised)
+- **Prevention**: `tests/e2e.rs` forges a text change and a binary file with a real commit's metadata and counts, next to real cherry-picks of both. When a feature skips scoring for some commits, test it with a commit built to qualify
+
+### 2026-12-21 - A Scan Limited to One Kind of Signal Reported Nothing
+- **Issue**: `--enable-signal sensitive_path --threshold 1` returned `suspicious_count: 0`, with every match counted as held back and no warning. Found in review
+- **Root Cause**: The new default `--min-signal-kinds 2` was applied whatever detectors were active
+- **Solution**: The requirement is capped at the number of kinds the active signals can reach, with a warning on stderr. `scan.min_signal_kinds` records the value applied
+- **Prevention**: `tests/e2e.rs` runs a one-signal scan and checks the report is not empty
+
+### 2026-12-21 - --since Made a Returning Author Look New
+- **Issue**: With `--since`, `new_author` fired on an author whose first commit was older than the window. Found in review
+- **Root Cause**: The scan sees only the window, so every author's first commit appeared to be inside it
+- **Solution**: `new_author` does not run with `--since`, and says so on stderr. Reading tenure from the full history is planned (ISSUE-016)
+- **Prevention**: `tests/e2e.rs` scans a window around a returning author's commit. A signal about the whole history needs a test with a bounded scan
+
+### 2026-12-21 - A Nested .vscode/tasks.json Was Not Sensitive
+- **Issue**: `packages/app/.vscode/tasks.json` matched no sensitive pattern. Found in review
+- **Root Cause**: The pattern `.vscode/tasks.json` has no wildcard, and patterns are tried against the whole path and the bare file name only
+- **Solution**: Added `*/.vscode/tasks.json`
+- **Prevention**: The pattern test now includes a nested path. A pattern with a directory in it needs a nested test case
+
+### 2026-12-21 - The Kinds Rule Held Back an Unsigned Commit by an Unknown Committer
+- **Issue**: A small unsigned commit in the name of an author who always signs, committed by an identity never seen, scores 3.0. The tool reported it before the kinds rule and held it back after. Found in review
+- **Root Cause**: `author_committer_mismatch` and `unsigned_commit_anomaly` were one kind of evidence ("identity")
+- **Solution**: `unsigned_commit_anomaly` is its own kind, "signing" (ADR-010)
+- **Prevention**: `tests/e2e.rs` plants the shape. Before grouping two signals into one kind, plant a commit that has only those two and check whether the old tool reported it
+
 ## Tips
 
 - Keep descriptions under 2-3 lines

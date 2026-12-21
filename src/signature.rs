@@ -367,6 +367,23 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
+/// The committer timestamp of a raw commit object, in Unix seconds.
+///
+/// The header line is `committer <name> <email> <seconds> <offset>`.
+pub fn parse_committer_time(raw_commit: &[u8]) -> Option<i64> {
+    let header_end = raw_commit
+        .windows(2)
+        .position(|pair| pair == b"\n\n")
+        .unwrap_or(raw_commit.len());
+    let headers = String::from_utf8_lossy(&raw_commit[..header_end]);
+    let line = headers
+        .split('\n')
+        .find_map(|line| line.strip_prefix("committer "))?;
+    let mut fields = line.rsplit(' ');
+    let _offset = fields.next()?;
+    fields.next()?.parse().ok()
+}
+
 /// Looks up raw commit objects through one long-lived `git cat-file --batch`.
 pub struct SignatureProbe {
     child: Child,
@@ -399,6 +416,20 @@ impl SignatureProbe {
 
     /// Signature information for one commit.
     pub fn lookup(&mut self, sha: &str) -> Result<SignatureInfo> {
+        match self.read_commit(sha)? {
+            Some(raw) => Ok(parse_signature(raw)),
+            None => bail!("git cat-file has no commit object for {sha}"),
+        }
+    }
+
+    /// The committer time of a commit, or `None` when the repository does
+    /// not hold it, as with the parents at the edge of a shallow clone.
+    pub fn committer_time(&mut self, sha: &str) -> Result<Option<i64>> {
+        Ok(self.read_commit(sha)?.and_then(parse_committer_time))
+    }
+
+    /// The raw commit object, or `None` if `sha` is missing or not a commit.
+    fn read_commit(&mut self, sha: &str) -> Result<Option<&[u8]>> {
         let stdin = self.stdin.as_mut().context("signature probe is closed")?;
         stdin
             .write_all(format!("{sha}\n").as_bytes())
@@ -416,8 +447,9 @@ impl SignatureProbe {
         let mut fields = header.trim_end().split(' ');
         let _object_id = fields.next();
         let object_type = fields.next().unwrap_or("");
-        if object_type != "commit" {
-            bail!("git cat-file returned '{}' for {sha}", header.trim_end());
+        if object_type == "missing" {
+            // "<sha> missing" has no body to read.
+            return Ok(None);
         }
         let size: usize = fields
             .next()
@@ -430,7 +462,10 @@ impl SignatureProbe {
         self.stdout
             .read_exact(&mut self.buffer)
             .context("failed to read commit object from git cat-file")?;
-        Ok(parse_signature(&self.buffer[..size]))
+        if object_type != "commit" {
+            return Ok(None);
+        }
+        Ok(Some(&self.buffer[..size]))
     }
 }
 

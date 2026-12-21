@@ -37,6 +37,37 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Memory Impact**: ~200 bytes per buffered commit × 50 commits × number of actors. For 10K actors = ~100MB buffer overhead.
 - **Related**: ADR-003
 
+### ISSUE-016: Tenure and Prior-Edit Counts From the Full History Under --since
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: With `--since`, read each author's first commit and the earlier edits to sensitive files from the history before the window
+- **Rationale**: Found in review on 2026-12-21. A windowed scan cannot tell a returning author from a new one, so `new_author` is switched off under `--since`. `sensitive_path` counts only edits inside the window, so an author with 12 earlier dependency edits before the window is weighed as an outsider (1.5 instead of 0.5 in the reviewer's run)
+- **Implementation Details**:
+  - First commits need only a header pass over the earlier history, which is cheap
+  - Prior-edit counts need file names for the earlier history, which costs about as much as a baseline pass. Decide whether `--since` should stay fast
+  - This changes what `--since` is documented to do ("shrinks the baselines too")
+
+### ISSUE-017: new_author Trusts Self-Declared Author Dates
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: A newcomer can stop `new_author` from firing by backdating the author date of one earlier harmless commit
+- **Rationale**: Found in review on 2026-12-21, run on a throwaway repository. A new identity's workflow commit scores 3.0 and is reported with honest dates. With the identity's first commit backdated 60 days it scores 2.0 and is not. The backdated commit has only a dates signal (2.55), so it is held back too
+- **Implementation Details**:
+  - Options: also count an author as new while they have few earlier commits, which dates cannot fake; or measure tenure from commit dates and the parent's date
+  - Both move default scores, so measure on the known-bad test first
+
+### ISSUE-018: First-Ever Edit to a Sensitive Category Gets No Rarity Bonus
+
+- **Status**: Planned
+- **Priority**: Medium
+- **Description**: When nobody has edited a category before, `sensitive_path` gives no rarity bonus however old the repository is
+- **Rationale**: Found in review on 2026-12-21, reasoned from the code and not run. A new identity adding the first workflow or `.vscode/tasks.json` to a five-year-old repository scores 2.0 and is not reported; the same commit where one earlier edit exists scores 3.0 and is. The no-bonus case was meant for project setup
+- **Implementation Details**:
+  - Apply the no-bonus case only within the history's first 30 days, as `new_author` does
+  - Moves default scores, so measure on the known-bad test first
+
 ### SIG-013: Deletion Ratio Spike
 
 - **Status**: Planned
@@ -86,6 +117,124 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
 ## Completed Work
+
+### 2026-12-21 - ISSUE-015: Review Fixes Before Landing
+
+- **Status**: Completed
+- **Description**: A code review of the day's changes found seven problems. Four were fixed before the first commit, one was half fixed, and two are planned
+- **URL**: N/A
+- **Notes**:
+  - Triage rule: fix what makes the branch hide a commit that `main` reports, or silently breaks an existing flag. Plan the rest
+  - Copies: a shared key now only makes commits candidates, and `git patch-id` over a zero-context diff decides (ADR-011). A forged look-alike went from score 0 to 5.05 and reported. xz, every branch: 1,358 copies (was 1,379), 205 reported (was 195)
+  - Kinds: `unsigned_commit_anomaly` is its own kind, "signing" (ADR-010). An unsigned commit in a signer's name by an unknown committer is reported again. Cost: one more report in php-src, none in the other four histories
+  - `--min-signal-kinds` is lowered, with a warning, to what the active signals can reach, so `--enable-signal` scans are not empty
+  - Half fixed: `new_author` does not run with `--since`, and says so. The other half of that finding, `sensitive_path` counting earlier edits inside the window only, is planned (ISSUE-016)
+  - `*/.vscode/tasks.json` added to the sensitive patterns
+  - Four new e2e tests: forged look-alike (text and binary), one-signal scan, date window, unsigned commit by an unknown committer
+  - Planned, not fixed: ISSUE-017 (backdated first commit) and ISSUE-018 (first-ever edit to a sensitive category), plus the rest of the date-window finding in ISSUE-016
+  - Each bug is in `bugs.md` under 2026-12-21
+
+### 2026-12-21 - ISSUE-010: Known-Bad Evaluation Harness
+
+- **Status**: Completed
+- **Description**: A repeatable test that scans public repositories containing commits documented as malicious and reports where those commits rank and how many commits are reported in all
+- **URL**: N/A
+- **Notes**:
+  - `eval/known_bad.toml` (five cases, nine labelled commits, each with a source), `eval/known_bad.py` (`run`, `compare`), `eval/results/` (saved runs)
+  - Not covered: the Octopus Scanner repositories, and three further minimap commits from the published list (one of four is labelled)
+  - Cases: event-stream, xz, thegreatsuspender, minimap, php-src (slow tier). Histories are pinned to a commit
+  - Repositories are cloned bare into `target/known-bad/` and never checked out or built. The Octopus Scanner repositories are left out because their trees hold the malware
+  - It reports and does not assert, so a miss is a result and not a failing test
+  - "Before" baseline saved in `eval/results/2026-12-21-before.json`; it reproduces the hand-run numbers in `research.md` (xz 172 reported, payload at 4.8; event-stream payload at 0.5)
+  - Run with `uv run eval/known_bad.py run`; see `key_facts.md`, "Known-Bad Evaluation"
+
+### 2026-12-21 - ISSUE-011: Sensitive-File Rarity Judged Against the Repository
+
+- **Status**: Completed
+- **Description**: `sensitive_path` now asks whether the actor is one of the repository's usual editors of that category of file, instead of how often the actor's own commits touch sensitive files; the default pattern list is wider
+- **URL**: N/A
+- **Notes**:
+  - Rarity bonus: +1.0 under 5% of the category's earlier edits and fewer than 10; +0.5 under 10% and fewer than 20; none when nobody edited the category before
+  - Counts are per category and order-aware (only commits before the scored one), kept as running counters in the scoring pass
+  - New default patterns: build files, action definitions, and a new `editor_task` category (`.vscode/tasks.json`)
+  - Signal value changed from `touch_rate=` to `category= prior_edits= repo_prior_edits=`
+  - Measured on xz at 3.0: rule alone 172 → 165; wider list 165 → 199
+  - event-stream payload 0.5 → 1.5 on this signal
+  - Related: ADR-012
+
+### 2026-12-21 - ISSUE-012: Report Only on Two Kinds of Evidence
+
+- **Status**: Completed
+- **Description**: A commit is reported when its score reaches the threshold and its signals are of at least two different kinds
+- **URL**: N/A
+- **Notes**:
+  - Each detector declares a kind: size, content, target, location, identity, dates, timing, message, refs, tenure
+  - New flag `--min-signal-kinds` (default 2; 1 restores the old rule). `--threshold` stays 3.0; `--threshold 0` still lists everything
+  - New report fields `suspicious[].signal_kinds`, `scan.min_signal_kinds`, `stats.held_back_count`
+  - `--list-signals` shows each signal's kind
+  - Held back in the four small test histories: 85 commits, 66 of them on `size_outlier` alone and 17 on `author_committer_time_gap` alone
+  - First built with identity and date signals as one kind. That held back a planted rewritten-history commit the old tool reported, so they were split the same day; both planted shapes are now e2e tests
+  - Review then found the same fault one level down: the committer and the missing signature were one kind. `unsigned_commit_anomaly` became its own kind, "signing" (ISSUE-015)
+  - Related: ADR-010 (revises ADR-008)
+
+### 2026-12-21 - SIG-018: Commit Dated Before Its Parent
+
+- **Status**: Completed
+- **Description**: `commit_older_than_parent` fires when a commit's committer date is more than a day before its parent's
+- **URL**: N/A
+- **Notes**:
+  - New `src/signals/older_than_parent.rs`; kind dates; weight 1.5, or 2.5 from 30 days
+  - Parent dates are looked up through the existing `git cat-file --batch` process on the scoring pass; nothing is stored
+  - Base rate: 5 of 3,207 commits in xz, 27 of 152,157 in php-src, 0 in the other three histories
+  - 5 unit tests; e2e test plants a commit dated 20 days before its parent
+
+### 2026-12-21 - SIG-019: Tag on No Branch
+
+- **Status**: Completed
+- **Description**: `tag_only_commit` fires on a commit that a tag points at and no branch contains
+- **URL**: N/A
+- **Notes**:
+  - New `src/signals/tag_only.rs` and `src/refs.rs`; kind refs; weight 1.5
+  - Remote-tracking branches count as branches. A repository with no branch at all is skipped
+  - Reached only with `--all-branches` (or when HEAD is itself such a tag)
+  - Base rate: 2 of 266 tags in minimap, 0 in event-stream, xz and thegreatsuspender. Not measured on php-src, whose test clone holds one branch. No real hijacked tag was available to test against; the e2e case is synthetic
+  - 2 unit tests; e2e test tags a detached commit
+
+### 2026-12-21 - SIG-020: New-Author Context
+
+- **Status**: Completed
+- **Description**: `new_author` adds weight to other evidence when the author first appeared within 30 days; it never fires alone
+- **URL**: N/A
+- **Notes**:
+  - New `src/signals/new_author.rs`; kind tenure; weight 1.0 within 7 days, 0.5 within 30
+  - Corroborates signals about what a commit changes, where and when; not identity or date signals. Without that exclusion 46 more xz commits would reach the threshold on two kinds: patches by 40 authors, 45 of them committed by the maintainer
+  - Authors present in the history's first 30 days are not new
+  - New trait method `SignalDetector::corroborates()`
+  - 6 unit tests; e2e test covers a newcomer's plain commit, dependency edit and applied patch
+
+### 2026-12-21 - ISSUE-013: Cherry-Picked Copies Scored Once
+
+- **Status**: Completed
+- **Description**: With `--all-branches`, a change that sits on several branches is recognised and scored on its oldest commit
+- **URL**: N/A
+- **Notes**:
+  - New `src/copies.rs`: key is author name and email, author date, subject, and each file's path and line counts. Commits sharing a key are compared by content before any is treated as a copy (added in review, ISSUE-015)
+  - Copies do not count again in author baselines, are scored only by `unsigned_commit_anomaly`, `commit_older_than_parent` and `tag_only_commit`, and carry `copy_of`; originals carry `copies`
+  - New flag `--keep-copies`; new fields `scan.collapse_copies`, `stats.copy_commits`
+  - xz, every branch: 1,358 copies of 4,817 commits. The final build reports 597 commits with `--keep-copies` and 205 without (622 before the day's changes)
+  - `unsigned_commit_anomaly` judges a copy by its committer's signing habit only
+  - A forged commit that reuses metadata but changes files, or changes other lines in the same files, is not a copy (e2e tests)
+  - Related: ADR-011
+
+### 2026-12-21 - ISSUE-014: Corrected Overstated Claims About the Founding Paper
+
+- **Status**: Completed
+- **Description**: The notes said the tool implements 4 of 5 Anomalicious factors and that the paper found 53.33% of malicious commits while flagging under 1%
+- **URL**: N/A
+- **Notes**:
+  - `research.md` top section and `anomaly_signals.md` sources section rewritten: related signals for 4 of 5 factor headings, none of the 7 decision rules exactly; the two percentages come from different runs
+  - README "Limits" now states what the known-bad test shows instead of "no ground-truth evaluation yet"
+  - Bumped schema_version to "mvp-006" for ISSUE-011, ISSUE-012, ISSUE-013 and the three new signals
 
 ### 2026-12-18 - ISSUE-009: Engagement-Readiness Fixes
 

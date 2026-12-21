@@ -6,7 +6,7 @@ use crate::baseline::{ActorBaseline, BaselineStats};
 use crate::git_log::{GitCommit, GitFileStat, GitPerson};
 use crate::sensitive_paths::SensitivePathConfig;
 
-use super::{non_ignored_size_stats, CommitContext};
+use super::{non_ignored_size_stats, CommitContext, SensitiveHistory};
 
 /// A test fixture that holds common test dependencies and provides
 /// convenient methods for creating test contexts.
@@ -61,6 +61,22 @@ impl TestFixture {
             actor_commits_remaining: 0,
             non_ignored: non_ignored_size_stats(commit),
             sensitive_paths: &self.sensitive_paths,
+            sensitive_history: SensitiveHistory::default(),
+            history_start_ts: None,
+            off_branch_tags: &[],
+            is_copy: false,
+        }
+    }
+
+    /// Create a commit context with a record of earlier sensitive-file edits.
+    pub fn context_with_sensitive_history<'a>(
+        &'a self,
+        commit: &'a GitCommit,
+        history: SensitiveHistory,
+    ) -> CommitContext<'a> {
+        CommitContext {
+            sensitive_history: history,
+            ..self.context(commit)
         }
     }
 

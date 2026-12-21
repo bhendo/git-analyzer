@@ -1,0 +1,110 @@
+# Known-bad cases: public repositories whose history contains a commit that is
+# documented as malicious, forged, or part of an attack.
+#
+# Used by eval/known_bad.py. Each case names the repository, the commit its
+# history is pinned to, and the labelled commits with the source of the label.
+#
+# Safety: the script clones these repositories bare (history only, no files
+# checked out) and only ever reads them through the analyzer, which runs
+# `git log` and `git cat-file`. Never check one out, build it, or open its
+# files. Repositories that still ship live malware in their tree (the Octopus
+# Scanner set) are left out on purpose.
+#
+# Roles:
+#   payload   the commit that carries or activates the malicious code
+#   enabling  a commit that prepared the attack and is harmless on its own
+#   forged    a commit pushed under someone else's name
+#
+# tier = "slow" cases run only with --slow.
+# all_branches = true adds a second run over every ref. That run is not pinned:
+# it sees whatever refs the clone had when it was fetched.
+
+[[case]]
+name = "event-stream"
+url = "https://github.com/dominictarr/event-stream.git"
+pin = "9a5c52a712a721cbc76192b5d0940bcc29cbef03"
+tier = "fast"
+about = "2018: a new maintainer added a dependency (flatmap-stream) that later carried a wallet stealer. Headline case of the Anomalicious paper."
+
+  [[case.commit]]
+  sha = "e3163361fed01384c986b9b4c18feb1fc42b8285"
+  role = "payload"
+  note = "adds the flatmap-stream dependency"
+  source = "https://github.com/dominictarr/event-stream/issues/116"
+
+[[case]]
+name = "xz"
+url = "https://github.com/tukaani-project/xz.git"
+pin = "59fe283691c0d18793e3aad43cdf45ea700a3972"
+tier = "fast"
+all_branches = true
+about = "2024: a co-maintainer of two years hid a backdoor in binary test files (CVE-2024-3094)."
+
+  [[case.commit]]
+  sha = "cf44e4b7f5dfdbf8c78aef377c10f71e274f63c0"
+  role = "payload"
+  note = "adds the test files that hold the backdoor"
+  source = "https://www.openwall.com/lists/oss-security/2024/03/29/4"
+
+  [[case.commit]]
+  sha = "6e636819e8f070330d835fce46289a3ff72a7b89"
+  role = "payload"
+  note = "updates the backdoor test files"
+  source = "https://www.openwall.com/lists/oss-security/2024/03/29/4"
+
+  [[case.commit]]
+  sha = "328c52da8a2bbb81307644efdb58db2c422d9ba7"
+  role = "enabling"
+  note = "breaks the Landlock sandbox feature test with a stray character"
+  source = "https://tukaani.org/xz-backdoor/"
+
+  [[case.commit]]
+  sha = "4323bc3e0c1e1d2037d5e670a3bf6633e8a3031e"
+  role = "enabling"
+  note = "ignores build-to-host.m4, the file that carried the loader in release tarballs"
+  source = "https://research.swtch.com/xz-timeline"
+
+[[case]]
+name = "thegreatsuspender"
+url = "https://github.com/greatsuspender/thegreatsuspender.git"
+pin = "108c2370b030ea47296adc86bec8456cc5151e0e"
+tier = "fast"
+about = "2020: the extension was sold; the new owner shipped tracking code. The labelled commit is a one-line version bump, so little is visible in git."
+
+  [[case.commit]]
+  sha = "c2ee3168d19d5c66059a19d9a69a5608b0627cba"
+  role = "payload"
+  note = "version bump by the new owner, labelled malicious by Ganz et al."
+  source = "https://github.com/SAP/security-research-commit-anomaly-detection"
+
+[[case]]
+name = "minimap"
+url = "https://github.com/atom-minimap/minimap.git"
+pin = "55460b3be717d80c56b0948963a20374b655dc10"
+tier = "fast"
+about = "2017: the maintainer added an advertising wrapper (Kite). Three other commits in the published label list no longer resolve."
+
+  [[case.commit]]
+  sha = "16c11d82b889ce1260342e4fa7d6d1905c0fde45"
+  role = "payload"
+  note = "adds the Kite promotion wrapper"
+  source = "https://github.com/SAP/security-research-commit-anomaly-detection"
+
+[[case]]
+name = "php-src"
+url = "https://github.com/php/php-src.git"
+pin = "cb367daf8e83db692af22be2283a2fe6a10067b5"
+tier = "slow"
+about = "2021: two commits with a remote-code-execution backdoor were pushed to the project's own git server under two core developers' names."
+
+  [[case.commit]]
+  sha = "c730aa26bd52829a49f2ad284b181b7e82a68d7d"
+  role = "forged"
+  note = "backdoor in ext/zlib, pushed in the name of the language's creator"
+  source = "https://news-web.php.net/php.internals/113838"
+
+  [[case.commit]]
+  sha = "2b0f239b211c7544ebc7a4cd2c977a5b7a11ed8a"
+  role = "forged"
+  note = "re-adds the backdoor after it was reverted, in a second developer's name"
+  source = "https://news-web.php.net/php.internals/113838"

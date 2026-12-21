@@ -41,6 +41,10 @@ pub struct GitCommit {
     /// Signature presence, type and claimed key. Filled in by the scanner
     /// from the raw commit object; unverified.
     pub signature: SignatureInfo,
+    /// Committer time (Unix seconds) of the most recently committed parent.
+    /// Filled in by the scanner on the scoring pass; `None` for a root commit
+    /// or when no parent is in the repository.
+    pub newest_parent_committer_ts: Option<i64>,
     /// Diff-stat rows under this commit that could not be parsed and were skipped.
     pub unparsed_lines: u64,
 }
@@ -238,6 +242,7 @@ fn parse_commit_record(record: &[u8]) -> Result<GitCommit> {
         additions,
         deletions,
         signature: SignatureInfo::default(),
+        newest_parent_committer_ts: None,
         unparsed_lines,
     })
 }

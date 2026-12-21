@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 /// Detects commits where author and committer identities differ
 /// after alias normalization, excluding known CI/bot accounts.
@@ -16,6 +16,10 @@ impl SignalDetector for AuthorCommitterMismatchDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits where author and committer differ"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Identity
     }
 
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {

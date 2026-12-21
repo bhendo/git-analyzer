@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{extract_directory, CommitContext, SignalDetector};
+use super::{extract_directory, CommitContext, SignalDetector, SignalKind};
 
 pub const OWNERSHIP_DIR_DEPTH: usize = 2;
 pub const UNFAMILIAR_THRESHOLD: f64 = 0.5;
@@ -36,6 +36,10 @@ impl SignalDetector for FileOwnershipAnomalyDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits in unfamiliar directories for the actor"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Location
     }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {

@@ -5,13 +5,14 @@ description: Investigate a git repository for suspicious, malicious or forged co
 
 # git-analyzer
 
-git-analyzer reads a repository's commit history and ranks the commits that look least like their author's own past work: unusual size, unusual hours, directories the author never touched, CI and build files, missing signatures, and so on. You run it, pivot on its output, look at the commits it points to, and report what you found.
+git-analyzer reads a repository's commit history and ranks the commits that look least like their author's own past work or least like the repository's normal flow: unusual size, unusual hours, directories the author never touched, CI and build files edited by an outsider, missing signatures, dates that run backwards, tags on no branch, and so on. You run it, pivot on its output, look at the commits it points to, and report what you found.
 
 ## What the tool can and cannot tell you
 
 Keep these in mind the whole way through. They shape what you may conclude.
 
-- **It produces leads, not verdicts.** A score measures how unusual a commit is for its author. Unusual is not malicious, and a quiet commit is not cleared. Nobody has measured how often the tool catches real attacks.
+- **It produces leads, not verdicts.** A score measures how unusual a commit is for its author. Unusual is not malicious, and a quiet commit is not cleared. Its detection rate is unknown: against nine commits documented as malicious in five public repositories it reports three at default settings.
+- **It reports a commit only on two different kinds of evidence.** A commit that is only very large, or only committed long after it was written, is held back however high it scores. `stats.held_back_count` says how many were. The full dump in step 4 still lists them.
 - **Every identity in git is self-declared.** A commit carries four identity fields: author name, author email, committer name, committer email. Whoever makes the commit types them. Git stores no hosting username and no record of who pushed. If the question is "who really did this", the hosting provider's audit log is the authority, and you should say so.
 - **The tool's model is keyed on author email.** Baselines and the `actors` list trust the one field that is easiest to fake. A forged commit under a victim's email is judged against the victim's habits (good: it tends to stand out). A commit under a new lookalike email has no history at all (bad: it scores near zero). The identity pivot below exists to cover that gap.
 - **Signature data is unverified.** The report says whether a commit carries a signature, of what kind, and which key it names. It does not check the signature. Verify the few commits that matter with git.
@@ -52,15 +53,17 @@ Paths below: `REPO` is the clone, `OUT` is your output directory, `SKILL` is thi
 
 4. **Two scans.**
    - Ranked, for "what stands out":
-     `git-analyzer scan --repo REPO --all-branches --threshold 3.5 --actor-ranking max_commit_score --no-progress --output OUT/scan.json`
+     `git-analyzer scan --repo REPO --all-branches --actor-ranking max_commit_score --no-progress --output OUT/scan.json`
    - Full dump, for pivots (every commit with its score, signals, both identities, both timestamps, signature):
      `git-analyzer scan --repo REPO --all-branches --threshold 0 --top 100000000 --no-progress --output OUT/all.json`
 
-   Why 3.5: a commit that is only large tops out at exactly 3.0, so 3.5 asks for at least one corroborating signal. Do not pass `--aliases` to merge identities you are trying to tell apart; merging hides the differences you are looking for. `--since`/`--until` shrink the baselines as well as the output, so scan the whole history and filter the report by date instead.
+   The ranked scan uses the tool's defaults: a score of at least 3.0 on at least two different kinds of evidence, capped at the 200 highest scores. If that returns few commits and a wider net is wanted, add `--threshold 2.5`; it brings in commits with two modest leads, such as a newcomer's first edit to a dependency file, and makes the list about half as long again. Say in the report which setting was used. Do not pass `--aliases` to merge identities you are trying to tell apart; merging hides the differences you are looking for. `--since`/`--until` shrink the baselines as well as the output, so scan the whole history and filter the report by date instead.
 
 5. **Identity pivot** (when a person or account is in question):
    `SKILL/scripts/identity_pivot.sh OUT/all.json "IDENTITY"`
    It matches the text against all four identity fields, then widens to any identity sharing an exact name or email with a match. Read every section; see "When the identity itself is in doubt" below.
+
+   With `--all-branches`, a change that was cherry-picked to several branches is scored once, on its oldest commit. A commit counts as such a copy only when its content equals the older commit's. The other commits are listed in the full dump with `copy_of` and usually no signals. They are still separate commits with their own committer and commit date, which the identity pivot shows. If the question is about who committed what to a release branch, add `--keep-copies` to both scans so every copy is scored separately.
 
 6. **Look at the leads.** For each commit worth reporting, read what it actually did:
    `git -C REPO show --no-mailmap --stat --format=fuller SHA`, then `git -C REPO show --no-mailmap SHA` for the diff. For a merge, `git -C REPO show --no-mailmap --remerge-diff SHA` shows only what the merge commit added beyond its parents. More commands are in `references/pivots.md`. A score tells you where to look. The diff tells you whether it matters.
@@ -75,6 +78,8 @@ Top level: `scan` (the settings used), `stats`, `suspicious` (commits, highest s
 
 Check `stats` first:
 - `scanned_commits`: should match the preflight count.
+- `held_back_count`: commits that reached the threshold on one kind of evidence and were not reported. A large number next to a small `suspicious_count` is normal; say in Coverage that they were not reviewed, or review the top few from the full dump.
+- `copy_commits`: commits recognised as cherry-picked copies and scored only on what is their own.
 - `unparsed_numstat_lines`: should be 0. Anything else means git printed file rows the tool could not read, so some changes were not scored. Report it.
 - `signed_commits`: how many commits carry any signature.
 - `scan.merge_diff`: `false` means merge commits were treated as empty.
@@ -84,11 +89,13 @@ Each entry in `suspicious`:
 - `ts` (author time) and `committer_ts`, both with the UTC offset the commit recorded. The offset comes from the machine that made the commit.
 - `signature {kind, key}`: `kind` is `none`, `ssh`, `pgp`, `x509` or `other`. `key` is the SSH public key (`<type> <base64>`, the same form as an `authorized_keys` line) or the 16-digit PGP key ID.
 - `score`: the sum of the weights of its `signals`.
+- `signal_kinds`: the different kinds of evidence among its signals (`size`, `content`, `target`, `location`, `identity`, `signing`, `dates`, `timing`, `message`, `refs`, `tenure`).
 - `signals[]`: `signal_type`, `weight`, and `value`, a short text with the numbers behind the signal.
+- `copy_of`: present when the commit repeats an older one on another branch. `copies`: present on the older one, listing the commits that repeat it.
 - `summary`: `additions`, `deletions`, `files_changed`, `parents`, `message`.
 
 How to weigh a score:
-- **Count distinct signals, not just the total.** Three unrelated signals on one commit (new directory, CI file, unsigned) say more than one large size signal.
+- **Count kinds of evidence, not just the total.** Three kinds on one commit (new directory, CI file, unsigned) say more than one large size signal. `signal_kinds` does the counting.
 - **Read each signal's `value`.** It tells you why it fired. `references/signals.md` explains every signal, its common innocent causes, and what to check next. Read it before interpreting signals you have not met.
 - **A low score clears nothing.** Small edits under a new or lookalike identity score near zero by construction.
 - **`actors` follows commit volume.** People who commit a lot collect more flags. Use `max_commit_score` and the per-commit view, not `total_score`, to decide who to look at.

@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector, SizeMetrics};
+use super::{CommitContext, SignalDetector, SignalKind, SizeMetrics};
 
 /// Minimum message length (chars) below which a message is considered "short".
 pub const MIN_MESSAGE_LENGTH: usize = 10;
@@ -48,6 +48,10 @@ impl SignalDetector for MessageAnomalyDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits with unusual message patterns"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Message
     }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
