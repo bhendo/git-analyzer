@@ -66,6 +66,7 @@ mod tests {
             ],
             additions: 30,
             deletions: 8,
+            ..Default::default()
         };
 
         let snapshot = CommitSnapshot::from_commit(&commit, "test@example.com");

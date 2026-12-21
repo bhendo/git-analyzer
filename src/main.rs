@@ -9,11 +9,13 @@ mod progress;
 mod report;
 mod sensitive_paths;
 mod signals;
+mod signature;
 mod snapshot;
 mod scanner;
 
 use aliases::AliasMap;
 use allowlist::CIAllowlist;
+use git_log::LogOptions;
 use report::{Report, ScanConfig, ScanStats};
 use scanner::Scanner;
 use sensitive_paths::SensitivePathConfig;
@@ -36,10 +38,10 @@ struct ScanArgs {
     /// Path to the git repository to scan.
     #[arg(long, default_value = ".")]
     repo: String,
-    /// Lower bound for commit timestamps (git-rev-spec compatible).
+    /// Only commits after this date, as `git log --since` reads it. Shrinks the baselines too.
     #[arg(long)]
     since: Option<String>,
-    /// Upper bound for commit timestamps (git-rev-spec compatible).
+    /// Only commits before this date, as `git log --until` reads it. Shrinks the baselines too.
     #[arg(long)]
     until: Option<String>,
     /// Number of top suspicious commits to return.
@@ -72,6 +74,12 @@ struct ScanArgs {
     /// Scan all branches and refs instead of just HEAD.
     #[arg(long)]
     all_branches: bool,
+    /// Do not compute what each merge commit itself introduced.
+    /// Merge commits then show no file changes, as git reports by default.
+    /// Use this with git older than 2.36, a read-only repository, or when
+    /// re-merging is too slow.
+    #[arg(long)]
+    no_merge_diff: bool,
     /// Disable progress bar output.
     #[arg(long)]
     no_progress: bool,
@@ -170,13 +178,14 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
 
     // Build baselines (first pass)
     let spinner = progress::create_spinner("Building baselines", args.no_progress);
-    let scanned_commits = scanner.build_baselines(
-        &args.repo,
-        args.since.as_deref(),
-        args.until.as_deref(),
-        args.all_branches,
-        spinner.as_ref(),
-    )?;
+    let log_options = LogOptions {
+        repo: &args.repo,
+        since: args.since.as_deref(),
+        until: args.until.as_deref(),
+        all_branches: args.all_branches,
+        merge_diff: !args.no_merge_diff,
+    };
+    let scanned_commits = scanner.build_baselines(&log_options, spinner.as_ref())?;
     if let Some(pb) = spinner {
         pb.finish_and_clear();
     }
@@ -184,10 +193,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     // Scan for suspicious commits (second pass)
     let progress_bar = progress::create_progress_bar(scanned_commits, "Scanning commits", args.no_progress);
     let scan_result = scanner.scan_suspicious(
-        &args.repo,
-        args.since.as_deref(),
-        args.until.as_deref(),
-        args.all_branches,
+        &log_options,
         args.threshold,
         args.top,
         args.actor_top_commits,
@@ -216,6 +222,7 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         actor_top_commits: args.actor_top_commits,
         actor_ranking: args.actor_ranking.clone(),
         all_branches: args.all_branches,
+        merge_diff: !args.no_merge_diff,
         enabled_signals: args.enable_signals.clone(),
         disabled_signals: args.disable_signals.clone(),
     };
@@ -225,10 +232,19 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         suspicious_count: scan_result.suspicious_count,
         actor_count,
         suspicious_actor_count,
+        signed_commits: scan_result.signed_commits,
+        unparsed_numstat_lines: scan_result.unparsed_numstat_lines,
     };
+    if stats.unparsed_numstat_lines > 0 {
+        eprintln!(
+            "warning: skipped {} diff-stat row(s) git printed that could not be parsed; \
+             the file changes on those rows were not scored",
+            stats.unparsed_numstat_lines
+        );
+    }
 
     let report = Report {
-        schema_version: "mvp-004".to_string(),
+        schema_version: "mvp-005".to_string(),
         version: "0.1.0".to_string(),
         generated_at_unix,
         repo: args.repo,

@@ -85,24 +85,46 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Consider: renames that change file extensions more suspicious
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
-### SIG-017: Unsigned Commit Anomaly
-
-- **Status**: Planned
-- **Priority**: Low
-- **Description**: Detect unsigned commits from actors who typically sign, or in repos where signing is the norm
-- **Rationale**: Signed commits provide cryptographic identity proof. An attacker with stolen credentials can spoof email fields but cannot forge a signature. Sudden absence of signing may indicate compromised credentials.
-- **Implementation Details**:
-  - Extend git log format to include `%G?` (signature status: G=good, B=bad, U=untrusted, X=expired, Y=expired key, R=revoked, E=cannot check, N=none)
-  - Track per-actor signing rate during baseline phase
-  - Track repo-wide signing rate
-  - Trigger conditions:
-    - Actor who signs ≥80% of commits submits unsigned commit
-    - Optional: unsigned commit in repo where ≥70% of commits are signed
-  - Weight formula: 1.0 base, +0.5 if actor normally signs, +0.5 if repo norm is signed (cap at 2.0)
-  - CI allowlist applies (bots often don't sign)
-- **Signals to emit**: `unsigned_commit_anomaly` with actor signing rate, repo signing rate
-
 ## Completed Work
+
+### 2026-12-18 - ISSUE-009: Engagement-Readiness Fixes
+
+- **Status**: Completed
+- **Description**: Fixed two signals that never fired, a crash, path parsing, and size dominance; added signature data to every reported commit
+- **URL**: N/A
+- **Notes**:
+  - Crash: `truncate_message` cut on a byte index and panicked on multibyte messages; now cuts on a character boundary
+  - Parser: unparseable numstat rows are skipped and counted in `stats.unparsed_numstat_lines` instead of aborting the scan
+  - Renames: git's `{old => new}` notation is resolved to the destination path
+  - Merges: `git log` now runs with `--diff-merges=remerge`, so merge commits show what they introduced; `--no-merge-diff` turns it off
+  - `file_ownership_anomaly`: unfamiliar means the actor's first commit in a directory; needs 5 earlier commits; new-contributor bonus removed (weight 1.0-2.0)
+  - `size_outlier`: one signal per commit, merges skipped (ADR-008)
+  - `off_hours`: hour is now really UTC
+  - Signature data: `suspicious[].signature {kind, key}`, `suspicious[].committer_ts`, `stats.signed_commits`, read from raw commit headers and unverified (ADR-009)
+  - git is invoked with `-c core.quotePath=false`, `-M`, `--no-show-signature` so output does not depend on user config
+  - New `tests/e2e.rs` builds a real repository and runs the binary through both passes
+  - Bumped schema_version to "mvp-005"
+  - Merges with three or more parents: git's "skipping remerge-diff" notice is no longer counted as an unparsed row; such merges show no files
+  - A commit with no signals now reports score `0.0` (an empty float sum printed `-0.0`)
+  - `--since` / `--until` help text corrected: they are dates passed to `git log`, and they shrink the baselines
+  - Agent skill added in `.claude/skills/git-analyzer/` (workflow, signal guide, tested pivots, preflight and identity-pivot scripts)
+  - 107 unit tests and 3 end-to-end tests pass
+  - See `docs/project_notes/bugs.md` (2026-12-18 entries)
+
+### 2026-12-18 - SIG-017: Unsigned Commit Anomaly
+
+- **Status**: Completed
+- **Description**: Detect unsigned commits from identities whose commits are normally signed
+- **URL**: N/A
+- **Notes**:
+  - New `src/signals/unsigned.rs`; signal name `unsigned_commit_anomaly` (11 detectors in the registry)
+  - Fires on an unsigned commit when the author's commits are ≥80% signed, or the committer's are, each with ≥5 commits
+  - Weight 1.0, +0.5 author condition, +0.5 committer condition, capped at 2.0
+  - Signing counts are kept per author and per committer email (the committer is who signs)
+  - Differs from the planned design: no repo-wide trigger, no CI allowlist exemption, and no `%G?` (it reports SSH-signed commits as unsigned without an allowed-signers file)
+  - Signature presence comes from the raw `gpgsig` header and is not verified
+  - 7 unit tests; the e2e test signs commits with a generated SSH key and plants an unsigned one
+  - Related: ADR-009
 
 ### 2026-01-26 - ISSUE-008: Add Detector Registry Pattern for CLI Flags
 

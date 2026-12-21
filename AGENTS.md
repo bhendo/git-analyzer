@@ -41,6 +41,7 @@ This project maintains institutional knowledge in `docs/project_notes/` for cons
 - Update `docs/project_notes/key_facts.md` signal list and count
 - Update `docs/project_notes/research.md` signal priority table status
 - Mark the corresponding SIG ticket as completed in `docs/project_notes/issues.md`
+- Update `.claude/skills/git-analyzer/` (signal guide and report fields) so the agent skill matches the tool
 
 ### Style Guidelines for Memory Files
 
