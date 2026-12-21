@@ -1,1 +1,4 @@
 /target
+
+# Scan reports hold names and emails from the scanned repository
+/*.json
