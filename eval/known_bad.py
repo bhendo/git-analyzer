@@ -16,8 +16,13 @@ the cache, points it at the pinned commit, and runs the analyzer twice: once
 with default settings (what a user would see) and once listing every commit
 (to rank the labelled ones).
 
+A labelled commit that carries `tag` in the manifest is on no ref today. The
+script fetches it by hash and points that tag at it again, so the case is
+scanned in the ref state the attack left, rebuilt from the published list.
+
 It reports. It does not assert: a labelled commit that the tool misses is a
-result to read, not a test failure.
+result to read, not a test failure. A repository that can no longer be cloned
+is reported as unavailable and the run goes on.
 
 Safety: repositories are cloned bare, so no file from them is ever written to
 disk as a file, and the only programs run against them are `git` and the
@@ -31,6 +36,8 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -42,6 +49,46 @@ MANIFEST = Path(__file__).resolve().parent / "known_bad.toml"
 DEFAULT_CACHE = ROOT / "target" / "known-bad"
 DEFAULT_BIN = ROOT / "target" / "release" / "git-analyzer"
 LIST_EVERYTHING = ["--threshold", "0", "--top", "100000000", "--min-signal-kinds", "0"]
+ROLES = {"payload", "enabling", "forged"}
+# A case with more labelled commits than this is printed in groups.
+GROUP_ABOVE = 12
+
+
+class CaseUnavailable(Exception):
+    """The repository, or the commit a case is pinned to, can no longer be fetched."""
+
+
+def load_manifest() -> dict:
+    """The manifest, with per-case defaults filled in and every entry checked."""
+    manifest = tomllib.loads(MANIFEST.read_text())
+    names = set()
+    for case in manifest["case"]:
+        name = case["name"]
+        if name in names:
+            raise SystemExit(f"{MANIFEST.name}: case {name} is listed twice")
+        names.add(name)
+        case.setdefault("incident", name)
+        defaults = case.get("default", {})
+        shas = set()
+        for entry in case["commit"]:
+            for key in ("role", "note", "source"):
+                if key not in entry:
+                    if key not in defaults:
+                        raise SystemExit(
+                            f"{MANIFEST.name}: {name}: a commit has no {key} and the case gives no default"
+                        )
+                    entry[key] = defaults[key]
+            sha = entry.get("sha", "")
+            if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise SystemExit(f"{MANIFEST.name}: {name}: {sha!r} is not a full commit hash")
+            if sha in shas:
+                raise SystemExit(f"{MANIFEST.name}: {name}: {sha} is listed twice")
+            shas.add(sha)
+            if entry["role"] not in ROLES:
+                raise SystemExit(f"{MANIFEST.name}: {name}: unknown role {entry['role']!r}")
+            if "tag" in entry and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", entry["tag"]):
+                raise SystemExit(f"{MANIFEST.name}: {name}: {entry['tag']!r} is not a plain tag name")
+    return manifest
 
 
 def isolated_env() -> dict[str, str]:
@@ -78,17 +125,47 @@ def ensure_clone(case: dict, cache: Path) -> Path:
         print(f"  cloning {case['url']} (bare) ...", file=sys.stderr)
         # A case that is only scanned from its pinned commit needs one branch.
         scope = [] if case.get("all_branches") else ["--single-branch"]
-        git(None, "clone", "--quiet", "--bare", *scope, case["url"], str(repo))
+        done = git(None, "clone", "--quiet", "--bare", *scope, case["url"], str(repo), check=False)
+        if done.returncode != 0:
+            shutil.rmtree(repo, ignore_errors=True)
+            reason = (done.stderr.strip().splitlines() or ["git clone failed"])[-1]
+            if "could not read Username" in reason:
+                # What an anonymous clone of a deleted or private repository says.
+                reason = "the repository is gone or private"
+            raise CaseUnavailable(f"cannot clone {case['url']}: {reason}")
+    if git(repo, "rev-parse", "--is-bare-repository", check=False).stdout.strip() != "true":
+        raise SystemExit(f"{repo} is not a bare clone; refusing to use it")
     if not has_commit(repo, case["pin"]):
         print("  pinned commit missing from the cache, fetching ...", file=sys.stderr)
-        git(repo, "fetch", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
+        git(repo, "fetch", "--quiet", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", check=False)
     if not has_commit(repo, case["pin"]):
-        raise SystemExit(f"{case['name']}: pinned commit {case['pin']} is not in {case['url']}")
-    if git(repo, "rev-parse", "--is-bare-repository").stdout.strip() != "true":
-        raise SystemExit(f"{repo} is not a bare clone; refusing to use it")
+        raise CaseUnavailable(f"pinned commit {case['pin']} is not in {case['url']}")
     # Scan history as of the pin, wherever the branch has moved since.
     git(repo, "update-ref", "--no-deref", "HEAD", case["pin"])
+    restore_attack_tags(repo, case)
     return repo
+
+
+def restore_attack_tags(repo: Path, case: dict) -> None:
+    """Point each tag named in the manifest at its labelled commit again.
+
+    These commits were pushed under existing tags and are on no ref now that
+    the tags are gone. Fetching one by hash brings in commit, tree and blob
+    objects only; nothing is checked out.
+    """
+    tagged = [entry for entry in case["commit"] if entry.get("tag")]
+    missing = [entry["sha"] for entry in tagged if not has_commit(repo, entry["sha"])]
+    if missing:
+        print(f"  fetching {len(missing)} labelled commits by hash ...", file=sys.stderr)
+        if git(repo, "fetch", "--quiet", "origin", *missing, check=False).returncode != 0:
+            # One hash the server no longer has fails the whole request.
+            for sha in missing:
+                git(repo, "fetch", "--quiet", "origin", sha, check=False)
+    for entry in tagged:
+        if has_commit(repo, entry["sha"]):
+            git(repo, "update-ref", f"refs/tags/{entry['tag']}", entry["sha"])
+        else:
+            print(f"  {entry['sha'][:8]} is no longer served by {case['url']}", file=sys.stderr)
 
 
 def refs_fingerprint(repo: Path) -> str:
@@ -197,7 +274,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     if not binary.exists():
         raise SystemExit(f"{binary} not found; build it with `cargo build --release`")
     cache = Path(args.cache).resolve()
-    manifest = tomllib.loads(MANIFEST.read_text())
+    manifest = load_manifest()
     # Older builds do not know the flag that switches the reporting rule off.
     list_all = LIST_EVERYTHING if supports_flag(binary, "--min-signal-kinds") else LIST_EVERYTHING[:4]
 
@@ -213,14 +290,28 @@ def cmd_run(args: argparse.Namespace) -> None:
             print(f"{case['name']}: skipped (slow; pass --slow)", file=sys.stderr)
             continue
         print(f"{case['name']}:", file=sys.stderr)
-        repo = ensure_clone(case, cache)
-        variants = {"head": measure(binary, repo, case, [], list_all)}
+        entry = {
+            "pin": case["pin"],
+            "incident": case["incident"],
+            # True when the script pointed tags at labelled commits before scanning.
+            "rebuilt_tags": any(commit.get("tag") for commit in case["commit"]),
+            "variants": {},
+        }
+        result["cases"][case["name"]] = entry
+        try:
+            repo = ensure_clone(case, cache)
+        except CaseUnavailable as err:
+            print(f"  unavailable: {err}", file=sys.stderr)
+            entry["error"] = str(err)
+            continue
+        if case.get("head", True):
+            entry["variants"]["head"] = measure(binary, repo, case, [], list_all)
         if case.get("all_branches"):
-            variants["all_branches"] = measure(binary, repo, case, ["--all-branches"], list_all)
-            variants["all_branches"]["refs_fingerprint"] = refs_fingerprint(repo)
-        result["cases"][case["name"]] = {"pin": case["pin"], "variants": variants}
+            entry["variants"]["all_branches"] = measure(binary, repo, case, ["--all-branches"], list_all)
+            entry["variants"]["all_branches"]["refs_fingerprint"] = refs_fingerprint(repo)
 
     print_result(result, manifest)
+    print_summary(result)
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -235,6 +326,8 @@ def describe_rank(entry: dict) -> str:
 
 
 def verdict(entry: dict) -> str:
+    if not entry["found"]:
+        return "absent"
     if entry["in_default_report"]:
         return "REPORTED"
     # Passes the rule, but the report lists only its highest scores.
@@ -256,15 +349,115 @@ def describe_signals(entry: dict) -> str:
     return ", ".join(f"{s['type']} {s['weight']:g}" for s in entry["signals"])
 
 
+def print_grouped(data: dict, notes: dict) -> None:
+    """One block for every set of labelled commits that scored alike."""
+    groups: dict[tuple, list[str]] = {}
+    for sha, entry in data["labelled"].items():
+        if entry["found"]:
+            key = (
+                entry["role"],
+                verdict(entry),
+                entry["score"],
+                describe_signals(entry),
+                describe_place(entry, data),
+                bool(entry.get("scored_on")),
+            )
+        else:
+            key = (entry["role"], "absent", None, "", "not in this history", False)
+        groups.setdefault(key, []).append(sha)
+    for (role, outcome, score, signals, place, copies), shas in groups.items():
+        scored = "" if score is None else f"score {score:<5g} "
+        print(f"  {len(shas):>3} commit{'s' if len(shas) != 1 else ' '}  {role:<8} {outcome:<8} {scored}{place}")
+        if signals:
+            print(f"            {signals}")
+        more = f" and {len(shas) - 6} more" if len(shas) > 6 else ""
+        print(f"            {', '.join(sha[:8] for sha in shas[:6])}{more}")
+        shared = {notes.get(sha, "") for sha in shas}
+        if len(shared) == 1:
+            print(f"            {shared.pop()}")
+        if copies:
+            print("            copies; each change was scored on an older commit with the same content")
+
+
+def tally(result: dict) -> dict[str, dict]:
+    """Per incident: histories, labelled commits and their outcomes.
+
+    A case scanned two ways is counted on the first: from the pin alone,
+    unless the case has no such run.
+    """
+    incidents: dict[str, dict] = {}
+    for name, case in result["cases"].items():
+        row = incidents.setdefault(
+            case.get("incident", name),
+            {
+                "histories": 0,
+                "unavailable": 0,
+                "labelled": 0,
+                "REPORTED": 0,
+                "cut off": 0,
+                "missed": 0,
+                "absent": 0,
+                "rebuilt": False,
+            },
+        )
+        row["rebuilt"] = row["rebuilt"] or bool(case.get("rebuilt_tags"))
+        if not case["variants"]:
+            row["unavailable"] += 1
+            continue
+        row["histories"] += 1
+        for entry in next(iter(case["variants"].values()))["labelled"].values():
+            row["labelled"] += 1
+            row[verdict(entry)] += 1
+    return incidents
+
+
+def print_summary(result: dict) -> None:
+    incidents = tally(result)
+    if not incidents:
+        return
+    counted = [key for key in next(iter(incidents.values())) if key != "rebuilt"]
+    print("\nSummary, by incident (a case scanned two ways counts on its first scan)")
+    print(f"  {'incident':<34} {'histories':>9} {'labelled':>9} {'reported':>9} {'cut off':>8} {'missed':>7}")
+
+    def line(label: str, row: dict) -> None:
+        extra = "".join(
+            f"   {row[key]} {text}"
+            for key, text in (("absent", "not in history"), ("unavailable", "unavailable"))
+            if row[key]
+        )
+        print(
+            f"  {label:<34} {row['histories']:>9} {row['labelled']:>9} {row['REPORTED']:>9} "
+            f"{row['cut off']:>8} {row['missed']:>7}{extra}"
+        )
+
+    # Two totals, never one: a commit reported under a tag the script put
+    # back is not a commit a scan of today's repository would report.
+    for rebuilt, title in ((False, "as they are today"), (True, "tags rebuilt")):
+        rows = {incident: row for incident, row in incidents.items() if row["rebuilt"] == rebuilt}
+        if not rows:
+            continue
+        for incident, row in rows.items():
+            line(incident, row)
+        total = {key: sum(row[key] for row in rows.values()) for key in counted}
+        line(f"= {title}, {len(rows)} incident{'s' if len(rows) != 1 else ''}", total)
+    if any(row["rebuilt"] for row in incidents.values()):
+        print("  tags rebuilt: scanned with every ref, after the hijacked tags were pointed at the labelled commits again")
+
+
 def print_result(result: dict, manifest: dict) -> None:
     notes = {c["sha"]: c["note"] for case in manifest["case"] for c in case["commit"]}
     for name, case in result["cases"].items():
+        if case.get("error"):
+            print(f"\n{name}  UNAVAILABLE: {case['error']}")
         for variant, data in case["variants"].items():
             share = 100.0 * data["reported"] / data["scanned"] if data["scanned"] else 0.0
             print(
                 f"\n{name} [{variant}]  {data['scanned']:,} commits, "
                 f"{data['reported']:,} reported ({share:.1f}%), {data['seconds']}s"
             )
+            if len(data["labelled"]) > GROUP_ABOVE:
+                print_grouped(data, notes)
+                continue
             for sha, entry in data["labelled"].items():
                 if not entry["found"]:
                     print(f"  {sha[:8]}  {entry['role']:<8} not in this history")
@@ -295,9 +488,24 @@ def cmd_compare(args: argparse.Namespace) -> None:
                 f"\n{name} [{variant}]  reported {old['reported']:,} -> {new['reported']:,} "
                 f"of {new['scanned']:,}"
             )
+            added = [sha for sha in new["labelled"] if sha not in old["labelled"]]
+            if added:
+                print(f"  {len(added)} labelled commits are new in the second run and are not compared")
+            # A long case shows only what moved.
+            brief = len(old["labelled"]) > GROUP_ABOVE
+            unchanged = 0
             for sha, was in old["labelled"].items():
                 now = new["labelled"].get(sha)
                 if now is None or not was["found"] or not now["found"]:
+                    continue
+                same = (verdict(was), was["score"], describe_place(was, old), describe_signals(was)) == (
+                    verdict(now),
+                    now["score"],
+                    describe_place(now, new),
+                    describe_signals(now),
+                )
+                if brief and same:
+                    unchanged += 1
                     continue
                 print(
                     f"  {sha[:8]}  {was['role']:<8} {verdict(was)} -> {verdict(now)}   "
@@ -308,6 +516,11 @@ def cmd_compare(args: argparse.Namespace) -> None:
                 if describe_signals(was) != describe_signals(now):
                     print(f"            was: {describe_signals(was)}")
                     print(f"            now: {describe_signals(now)}")
+            if unchanged:
+                print(f"  {unchanged} labelled commits unchanged")
+    only_new = [name for name in after["cases"] if name not in before["cases"]]
+    if only_new:
+        print(f"\nonly in the second run: {', '.join(only_new)}")
 
 
 def main() -> None:

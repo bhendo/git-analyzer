@@ -267,28 +267,31 @@ Merge commits are read with `git log --diff-merges=remerge`, so a merge is score
 - **Identity is self-declared.** Author and committer name and email are whatever the commit says. Actors are keyed on author email. Git records no hosting account and no pusher; the host's audit log is the authority for who pushed.
 - **Signature data is unverified.** The tool reports whether a signature is present and which key it claims. It does not check the signature. Verify the commits that matter with git.
 - **Baselines include the commit being scored.** Each commit is part of its own author's baseline, and so are all of that author's later commits. Authors with few commits are weakly covered.
-- **The detection rate is unknown.** The tool is tested against nine commits documented as malicious in five public repositories (see [Testing against known-bad history](#testing-against-known-bad-history)). At default settings it reports three of them. Nine commits are a regression test, not a detection rate.
+- **The detection rate is unknown.** The tool is tested against 107 commits documented as malicious, from 11 incidents in 21 public histories (see [Testing against known-bad history](#testing-against-known-bad-history)). Scanned as those repositories are today, at default settings, it reports 14 of 31 labelled commits, in 3 of 9 incidents. The other 76 commits belong to two tag hijacks and no ref reaches them any more; with the hijacked tags pointed at them again and `--all-branches`, it reports all 76. Neither figure is a detection rate: the set holds only attacks whose commits are still public, 87 of the commits come from three campaigns, and five of the 14 were picked out for the set by the same field a signal reads.
 - **One kind of evidence is not reported.** A commit that is only very large, or only committed long after it was written, is held back however high it scores. `stats.held_back_count` says how many; `--min-signal-kinds 1` lists them.
 - **A copy is scored on little.** With `--all-branches`, a commit with the same author, author date, subject and exact content as an older commit is taken for a cherry-pick of it, and its own committer and commit date are not scored. The content is compared, so a commit that only looks the same in `git log` is not a copy. `--keep-copies` scores every commit separately.
 - **Dates are self-declared too.** `new_author` measures how long an author has been around from author dates, so an identity can backdate its first commit and no longer count as new.
-- **Refs only.** `--all-branches` covers what refs reach. Commits removed by a force-push are not scanned.
+- **Refs only.** `--all-branches` covers what refs reach. Commits removed by a force-push are not scanned, and neither is a commit whose hijacked tag has since been deleted or moved back.
 - **Merges of three or more branches look empty.** Git cannot show what such a merge changed by itself, so the tool scores it as having no files. Count them with `git rev-list --all --min-parents=3 --count` and read each with `git show -m --stat <sha>`.
 
 ## Testing Against Known-Bad History
 
-`eval/known_bad.py` scans public repositories whose history holds a commit documented as malicious or forged (event-stream, xz, The Great Suspender, minimap, php-src) and prints where each of those commits ranks and how many commits were reported in all.
+`eval/known_bad.py` scans public repositories whose history holds a commit documented as malicious or forged and prints where each of those commits ranks and how many commits were reported in all. The cases are in `eval/known_bad.toml`, each label with its source: 21 histories from 11 incidents (event-stream, xz, The Great Suspender, minimap, php-src, colors.js, the Amazon Q extension, the reviewdog and Trivy tag hijacks, and the Megalodon and ForceMemo campaigns).
 
 ```bash
 cargo build --release
-uv run eval/known_bad.py run                 # four small histories, a few seconds after the first clone
-uv run eval/known_bad.py run --slow          # adds php-src: a 700 MB clone and about 12 minutes
+uv run eval/known_bad.py run                 # 18 small histories, about 20 seconds after the first clone
+uv run eval/known_bad.py run --slow          # adds php-src (a 700 MB clone, about 12 minutes) and two half-minute cases
+uv run eval/known_bad.py run --case xz       # one case, whatever its tier
 uv run eval/known_bad.py run --out after.json
-uv run eval/known_bad.py compare eval/results/2026-12-21-after.json after.json
+uv run eval/known_bad.py compare eval/results/2026-12-21-grown-set.json after.json
 ```
 
-Run it before and after changing a signal. It reports and does not assert: a labelled commit the tool misses is a result to read.
+Run it before and after changing a signal. It reports and does not assert: a labelled commit the tool misses is a result to read. The run ends with a summary by incident, because several histories hit by one attacker on one day are not independent evidence. The summary keeps two totals apart: repositories scanned as they are today, and the two cases scanned with rebuilt tags.
 
-The repositories are cloned bare into `target/known-bad/`, so none of their files is ever written out, and they are read only through git and the analyzer. Do not check one out or build it.
+The Trivy and reviewdog commits are on no branch or tag today. The script fetches them by hash and points the hijacked tags at them again in its cache, so those two cases are scanned in the ref state the attack left, rebuilt from the published tag list. They last only as long as GitHub serves those unreachable commits or the cache under `target/` survives. A repository that has since been deleted is reported as unavailable and the run goes on.
+
+The repositories are cloned bare into `target/known-bad/`, so none of their files is ever written out, and they are read only through git and the analyzer. Do not check one out or build it. In the Trivy and reviewdog caches the rebuilt tags point at the attackers' commits, whose files include a working secret stealer.
 
 ## Using It With an Agent
 

@@ -64,6 +64,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Priority**: Medium
 - **Description**: When nobody has edited a category before, `sensitive_path` gives no rarity bonus however old the repository is
 - **Rationale**: Found in review on 2026-12-21, reasoned from the code and not run. A new identity adding the first workflow or `.vscode/tasks.json` to a five-year-old repository scores 2.0 and is not reported; the same commit where one earlier edit exists scores 3.0 and is. The no-bonus case was meant for project setup
+- **Seen on real commits** (2026-12-21, ISSUE-019): three of the seven Megalodon commits in the known-bad test are exactly this. Each adds the repository's first workflow under an invented bot identity, scores 2.0 (`sensitive_path` 1.0 + `new_author` 1.0) and is not reported. The three that replaced an existing workflow score 3.0 and are reported
 - **Implementation Details**:
   - Apply the no-bonus case only within the history's first 30 days, as `new_author` does
   - Moves default scores, so measure on the known-bad test first
@@ -117,6 +118,22 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
 ## Completed Work
+
+### 2026-12-21 - ISSUE-019: Grow the Known-Bad Test Set
+
+- **Status**: Completed
+- **Description**: The labelled set grows from 9 commits in 5 histories to 107 commits in 21 histories from 11 incidents, and now holds real forged-identity, rewritten-history and hijacked-tag commits. As the repositories are today the tool reports 14 of 31 labelled commits; with the two hijacks' tags rebuilt it reports the other 76 of 76
+- **URL**: N/A
+- **Notes**:
+  - New cases in `eval/known_bad.toml`: colors, aws-toolkit-vscode, reviewdog-action-setup, trivy-action (75 commits), 7 Megalodon histories, 5 ForceMemo histories. xz goes from 4 labelled commits to 12
+  - Every label was written down before the analyzer ran on it, and none was dropped afterwards
+  - Corrected: the three label-list hashes recorded as "no longer resolve" in minimap belong to other repositories. One is the colors.js sabotage (added), one is node-ipc (its upstream no longer has the commit), one was found nowhere
+  - Corrected: two xz labels cited pages that do not contain their hash. Both now cite the maintainer's review notes, which do
+  - `eval/known_bad.py`: fetches a labelled commit by hash and rebuilds the tag that pointed at it (`tag`), groups cases by `incident`, prints a summary by incident with rebuilt-tag cases totalled apart, prints long cases in groups, and reports a deleted repository as unavailable instead of stopping
+  - Safety rule read more narrowly than before: two caches now hold tags that point at attacker commits (see `key_facts.md`, "Known-Bad Evaluation")
+  - Results in `eval/results/2026-12-21-grown-set.json`; the original nine commits score exactly as in `2026-12-21-after.json`
+  - No signal, weight or threshold changed
+  - Findings and limits: `research.md`, "Known-Bad Test: Grown Set"
 
 ### 2026-12-21 - ISSUE-015: Review Fixes Before Landing
 
@@ -186,6 +203,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - New `src/signals/older_than_parent.rs`; kind dates; weight 1.5, or 2.5 from 30 days
   - Parent dates are looked up through the existing `git cat-file --batch` process on the scoring pass; nothing is stored
   - Base rate: 5 of 3,207 commits in xz, 27 of 152,157 in php-src, 0 in the other three histories
+  - 2026-12-21 (ISSUE-019): fires on all 75 real Trivy look-alike commits, 72 of them at the 2.5 weight
   - 5 unit tests; e2e test plants a commit dated 20 days before its parent
 
 ### 2026-12-21 - SIG-019: Tag on No Branch
@@ -198,6 +216,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Remote-tracking branches count as branches. A repository with no branch at all is skipped
   - Reached only with `--all-branches` (or when HEAD is itself such a tag)
   - Base rate: 2 of 266 tags in minimap, 0 in event-stream, xz and thegreatsuspender. Not measured on php-src, whose test clone holds one branch. No real hijacked tag was available to test against; the e2e case is synthetic
+  - 2026-12-21 (ISSUE-019): two real tag hijacks are now in the known-bad test, with their tags rebuilt. The signal fires on all 76 commits (75 Trivy, 1 reviewdog)
   - 2 unit tests; e2e test tags a detached commit
 
 ### 2026-12-21 - SIG-020: New-Author Context
