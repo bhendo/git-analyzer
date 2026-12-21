@@ -42,7 +42,7 @@ This validates our focus on `author_committer_mismatch` and contributor trust si
 Based on research:
 
 - Status note (2026-12-18): `file_ownership_anomaly` and `merge_size_outlier` were marked implemented below but never fired in real scans until the fixes logged in `bugs.md` on that date
-- Since 2026-12-21 a known-bad test exists (`eval/known_bad.py`, nine labelled commits in five histories). It is a regression test, not a detection rate. See "Known-Bad Test: Before and After" below
+- Since 2026-12-21 a known-bad test exists (`eval/known_bad.py`). It started with nine labelled commits in five histories and was grown the same day to 107 commits in 21 histories from 11 incidents (ISSUE-019). It is a regression test, not a detection rate. See "Known-Bad Test: Before and After" and "Known-Bad Test: Grown Set" below
 
 | Priority | Signal | Status | Research Support |
 |----------|--------|--------|------------------|
@@ -220,6 +220,28 @@ A handful of repositories, so anecdotes and not a detection rate. Each was scann
 - xz: `cf44e4b7`, `6e636819` and the build-system commits around them
 - Not usable: MalPR-Bench, SEVRA-Bench and PRWeaver are constructed cases with no attacker metadata. Ravich & Fire's 62 ForceMemo commits are not released
 
+**Update 2026-12-21 (ISSUE-019): what was added, and what was tried and left out**
+
+- Correction to the first bullet: the script lists four hashes under minimap, but three are other projects' commits. `074a0f8e` is the colors.js sabotage (added as the colors case). `847047cf` is node-ipc's 2022 protestware commit: the project's own repository no longer has it and only third-party forks do, so it was left out. `49464b73` was found in no public repository by GitHub's commit search
+- Added, each with a source that names the hash:
+  - xz: the other six of the eight commits the maintainer reverted as the backdoor, from the maintainer's review notes, and two groundwork patches sent under a second identity, from the swtch timeline
+  - aws-toolkit-vscode `678851bb`: the 2025 Amazon Q commit, linked by The Register
+  - reviewdog-action-setup `f0d342d2`: the 2025 tag hijack, named in GitHub's advisory
+  - trivy-action: all 75 look-alike commits of the 2026 tag hijack, from Socket's tag-to-commit list
+  - Megalodon: 7 of the 43 commits SafeDep lists for the five organisations its write-up names
+- Added by fingerprint, because the source prints no hashes: 5 ForceMemo commits in one organisation's repositories. StepSecurity names the organisation and the fingerprint (original author and author date, committer date on the day of the attack, committer email the string "null"). Each history has exactly one such commit, and each repository later removed the malware in a commit that says so
+- Tried and left out:
+  - Commit no longer served: tj-actions/changed-files `0e58ed86` (2025)
+  - Repository gone or private: actions-cool/issues-helper and maintain-one-comment (2026), 18 of the 43 named Megalodon repositories including tiledesk-server, the amirasaran repositories named for ForceMemo, and all five repositories in the PolinRider victim write-up
+  - Default branch still carries the attacker's change, so left out under the rule that kept Octopus Scanner out: the three BierOne repositories and biodatlab/siriraj-assist (ForceMemo), and two Black-Iron-Project repositories (Megalodon)
+  - Cleaned by force-push, so nothing remains on a ref and no source gives a hash: uknfire/tsmpy, KeithSloan/ImportNURBS and GDML, metalogico/issued (ForceMemo); six Wiznet repositories (Megalodon; the hashes are listed, but the commits are on no ref and no tag ever pointed at them)
+  - No commit hashes in the write-ups read: GhostAction (GitGuardian, StepSecurity, Socket), Shai-Hulud (GitGuardian)
+  - Too small or not the project's own history: at least 17 more ForceMemo repositories of the same organisation (forks, or fewer than 50 commits) and one of another (10 commits); 10 Android platform forks (Megalodon)
+- Still open as candidates:
+  - google/oss-fuzz: two commits by the xz attacker that the swtch timeline links (`d2e42b2e`, `6403e933`). A large clone; would be a slow-tier case
+  - The rest of SafeDep's Megalodon list: 5,675 commits not checked, most in very small repositories
+  - A project where everyone signs. aws-toolkit-vscode is half signed, which is the closest the set comes
+
 ### Research Sources (2026-12-21)
 
 **Academic:**
@@ -243,6 +265,14 @@ A handful of repositories, so anecdotes and not a detection rate. Each was scann
 - actions-cool (StepSecurity, 2026-05): https://stepsecurity.io/blog/actions-cool-issues-helper-github-action-compromised-all-tags-point-to-imposter-commit-that-exfiltrates-ci-cd-credentials
 - PolinRider (CSA research note, 2026-11): https://labs.cloudsecurityalliance.org/research/csa-research-note-polinrider-github-repo-poisoning-20261129/
 - PolinRider victim investigation: https://github.com/sam1am/polinrider/blob/main/malware-investigation.md
+- Megalodon commit list (SafeDep, 5,718 rows): https://safedep.io/data/blogs/megalodon-campaign-commits.csv
+- xz maintainer's review notes (Collin, 2024): https://tukaani.org/xz-backdoor/review.html
+- xz timeline (Cox, 2024): https://research.swtch.com/xz-timeline
+- reviewdog/action-setup advisory (GitHub, 2025): https://github.com/advisories/GHSA-qmg3-hpqr-gqvc
+- reviewdog/action-setup (Wiz, 2025): https://www.wiz.io/blog/new-github-action-supply-chain-attack-reviewdog-action-setup
+- tj-actions/changed-files advisory (GitHub, 2025): https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
+- Amazon Q extension (The Register, 2025-07): https://www.theregister.com/2025/07/24/amazon_q_ai_prompt/
+- Amazon Q extension bulletin (AWS, 2025): https://aws.amazon.com/security/security-bulletins/AWS-2025-015/
 - Shai-Hulud (GitGuardian, 2025-09): https://blog.gitguardian.com/shai-hulud-a-persistent-secret-leaking-campaign/
 - xz timezone analysis (Karty & Henniger, 2024): https://rheaeve.substack.com/p/xz-backdoor-times-damned-times-and
 - xz timezone rebuttal (Colomar, oss-security, 2024): https://openwall.com/lists/oss-security/2024/04/12/8
@@ -320,6 +350,81 @@ Four commits were planted in shapes the labelled set does not contain: two on co
 - Not covered: the Octopus Scanner repositories (their trees still hold the malware), and three of the four minimap commits in the published list
 - Kinds were assigned, and the identity, signing and dates splits were made, after looking at these same histories and at planted commits
 - php-src reported 6,037 commits in the first hand run and 6,033 in the harness's "before" run at the same commit. The cause was not found
+
+## Known-Bad Test: Grown Set (2026-12-21, ISSUE-019)
+
+Measured with `uv run eval/known_bad.py run --slow` at default settings, on `main` at `4335220`. No signal, weight or threshold changed. Saved in `eval/results/2026-12-21-grown-set.json`. Every new label was written into `eval/known_bad.toml` before the analyzer ran on it, and none was removed afterwards. How the cases were chosen, and what was left out, is under "Candidate Ground-Truth Set".
+
+### Key Finding: 14 of 31 as the Repositories Are, 76 of 76 With the Hijacked Tags Rebuilt
+
+- The set: 107 labelled commits in 21 histories from 11 incidents (before: 9 commits, 5 histories, 5 incidents)
+- Two figures, which must not be added:
+  - **As the repositories are today, default settings: 14 of 31 labelled commits reported, in 3 of 9 incidents.** This is what a user scanning these repositories would get
+  - **With the hijacked tags pointed at the commits again and `--all-branches`: 76 of 76, in 2 incidents.** As those two repositories are today, no ref reaches the commits and a scan reports none of them
+- By incident, reported of labelled, as the repositories are:
+  - forcememo: 5 of 5, in 5 histories
+  - megalodon: 3 of 7, in 7 histories
+  - xz: 6 of 12 (3 of 4 before; of the 8 new labels, 3 are reported)
+  - Nothing reported: event-stream (0 of 1), thegreatsuspender (0 of 1), minimap (0 of 1), php-src (0 of 2), colors (0 of 1), aws-toolkit-vscode (0 of 1)
+- With tags rebuilt: trivy-action 75 of 75, reviewdog-action-setup 1 of 1
+- Of the 14: five are the ForceMemo commits, which were found for the set by a field a signal reads, and two are xz patches whose own source says they may be innocent. That leaves seven: three Megalodon commits, from a list the source built by searching author emails, and four xz commits
+- The original nine commits score exactly as in `2026-12-21-after.json`
+
+### Key Finding: The Rewrite Signals Fire on the Attacks They Were Written For
+
+Until now `commit_older_than_parent` and `tag_only_commit` had only planted commits to show for themselves.
+
+- **Trivy** (75 look-alike commits, each under a release tag, each with the author, both dates and the message of the release it replaced):
+  - All 75 carry `commit_older_than_parent` (2.5 on 72, 1.5 on 3) and `tag_only_commit` (1.5). Scores run from 3.0 to 6.8
+  - 37 have those two signals only and score 4.0, positions 53-90 of 154 reported. One scores 3.0 and sits in the 60-way tie at the bottom
+  - The rest gain `new_author` (31), `size_outlier` (4), `unsigned_commit_anomaly` (3) or `message_anomaly` (1). All but `size_outlier` are read from the identity, date and message copied from the release, not from anything the attacker chose
+  - None is taken for a cherry-picked copy (checked in the saved results: none of the 75 is scored on another commit), although each has the author, author date and subject of a real commit. Its content differs, and copies are confirmed by content since ISSUE-015 (ADR-011). The shape a code review reasoned its way to that day has 75 real instances
+  - The report is large: 154 of 325 commits (47%). The same repository as it is today, every ref, reports 77 of 250 (31%). 55 of the 77 carry `sensitive_path` and `new_author` and nothing else
+- **reviewdog**: 4.5 (`size_outlier` 3.0 + `tag_only_commit` 1.5), position 5-6 of 18 reported
+- **Both depend on the tags being rebuilt.** As the two repositories are today, no ref reaches these commits and a scan sees none of them. The test shows the tool would have flagged the attack while it was live, not that it can find it afterwards
+- **ForceMemo** (5 rewritten branch tips that stayed in history): all 5 reported, four at position 1 and one at position 8 of 32
+  - Every one has `author_committer_mismatch` (1.5) and `author_committer_time_gap` (2.2 to 3.0). Three add `unsigned_commit_anomaly`, four add `sensitive_path` (on the new `setup.py`)
+  - `commit_older_than_parent` fires on none: this attack keeps the author date and takes a fresh committer date
+  - Read this result with its selection in mind: the commits were found by their committer email, the string "null", and that is what `author_committer_mismatch` reads. Not every ForceMemo commit has it: the three repositories of one user that the write-up names were rewritten under the owner's own committer email. They are not in the set (their branches still carry the malware), and there only the date gap would show
+
+### Key Finding: A Forged Bot Identity Is Reported Only Where the Workflow Had Earlier Edits
+
+The seven Megalodon commits are the planted "new identity adds a workflow" shape in real form, and they behave as the planted commit predicted, gap included.
+
+- Reported, all at exactly 3.0 and at the bottom of their reports (`sensitive_path` 2.0 + `new_author` 1.0): tiledesk-llm (position 19-20 of 20), tiledesk-chatbot (91-93 of 93), tiledesk-dashboard (124-129 of 129). Each replaced a workflow that others had edited before
+- Missed at 2.0 (`sensitive_path` 1.0 + `new_author` 1.0): tiledesk-profile, wise-docs, wise-docker-dev. Each added the first workflow the repository ever had, so there is no rarity bonus. This is ISSUE-018, until now reasoned from the code only. By score they rank 11th of 171, 13th of 71 and 8th-12th of 58
+- Missed at 1.0 (`sensitive_path` alone): esp-wiz-toe. The repository's history began six days before the attack, so everyone in it counts as a founder and `new_author` is off
+
+### Key Finding: Three Misses With Nothing to Read
+
+- **aws-toolkit-vscode** `678851bb`: score 0, no signal, in a history where 743 of 14,411 commits pass the reporting rule. An identity with no earlier commit pushed 67 lines into one packaging script, as its own author and committer, under the subject line of the commit before it
+  - `new_author` only adds to other evidence, and there is none: the file is not on the sensitive list, the size is ordinary, author and committer agree
+  - What is unusual is that a first-time identity is the committer at all, in a project where outsiders' work lands through merges. No signal measures that. The same gap was noted for the planted rewritten-history commit
+- **colors** `074a0f8e`: score 0. The maintainer's own commit in the maintainer's own project, like the Great Suspender and minimap labels
+- **xz**, the eight new labels:
+  - Reported: `0b4ccc91` at 3.0 (`binary_heavy` + `off_hours`), in the tie at the bottom; the two ifunc patches `23b5c36f` and `b72d2120` at 4.0 (`author_committer_mismatch` 1.0 + `new_author` 1.0 + `sensitive_path` 2.0), positions 74-95 of 158. Those are the signals of any first-time contributor's build-file patch applied by the maintainer; the report cannot tell this identity from an honest one
+  - Missed: `e2870db5` at 2.5 (`binary_heavy` 1.0 + `file_ownership_anomaly` 1.5); `3060e107` at 1.5 (`binary_heavy`); `82ecc538`, `8c9b8b20` and `a3a29bbd` at 1.5 (`off_hours` alone)
+
+### What the Grown Set Says About the Threshold
+
+- Not measured: no run at another threshold was made on the grown set. Read from the scores alone:
+  - Labelled commits that score from 2.5 to under 3.0: the two already known (event-stream `e3163361`, php-src `c730aa26`) and one new one, xz `e2870db5` (2.5 on two kinds)
+  - A threshold of 2.5 would reach none of the four Megalodon misses (2.0, 2.0, 2.0, 1.0) and neither zero-score miss
+  - The three reported Megalodon commits sit exactly on 3.0. Any rise loses them
+- The Megalodon misses are a rule gap (ISSUE-018), not a threshold matter, and the Amazon Q miss is a missing signal. The set now has real commits to measure both against
+
+### Limits of the Grown Set
+
+- **Count incidents, not commits.** 107 commits, but 11 incidents. Trivy is 75 of them, and Trivy, Megalodon and ForceMemo together are 87
+- **Only survivors.** A case needs its commit still served and its tree cleaned. Of the 33 named Megalodon repositories that were checked, 18 were gone seven months after the attack; the tj-actions commit is no longer served; and repositories that never cleaned up are left out on purpose. What remains is the tidier end of each campaign
+- **Some labels were found by metadata.** The ForceMemo commits by their committer email (by this work), the Megalodon list by its author emails (by the source). A commit found that way is one the tool is likely to see
+- **One organisation.** The five ForceMemo histories belong to one organisation and the same few maintainers. Four of the seven Megalodon histories are one company's
+- **Rebuilt state.** The 76 tag-hijack commits are reported in a ref state the test rebuilt, with `--all-branches`. They say what a scan would have shown while the attack was live
+- **The 76 can expire.** They exist only as long as GitHub serves commits no ref reaches, or the cache under `target/` survives a `cargo clean`. The tj-actions commit shows that this ends
+- **reviewdog was added late.** Its label was written before the analyzer ran on it, like every other, but the case was looked for after the Trivy result was known
+- **xz is one attacker in one history.** Twelve labels there are not twelve tests. The two ifunc patches are labelled on a timeline that says they may be innocent on their own
+- **Pins are today's tips.** Every baseline includes what was committed after the attack, as in the first five cases
+- **Still missing**: a project where every author signs, and any labelled commit scanned with `--since`
 
 ## Future Research Topics
 

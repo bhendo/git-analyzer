@@ -264,6 +264,7 @@ Detects a commit whose committer date is earlier than its parent's (SIG-018).
 - **Why**: a commit is made after the commit it builds on. A date before the parent's was set by hand or copied. History-rewriting attacks copy a real commit's dates onto a new commit and attach it to the current tip (Trivy tag hijack, ForceMemo)
 - **Innocent causes**: `git rebase --committer-date-is-author-date`, `git am --committer-date-is-author-date`, a machine with a wrong clock
 - **Base rate** (2026-12-21): 5 of 3,207 commits in xz, 27 of 152,157 in php-src, 0 in event-stream, minimap and thegreatsuspender. None predates its parent by 30 days
+- **On real attacks** (2026-12-21, known-bad test): fires on all 75 commits of the Trivy tag hijack, at 2.5 on 72 of them and at 1.5 on the three whose copied dates fall within 30 days of the commit they sit on. It does not fire on the five ForceMemo commits: those keep the original author date and take a fresh committer date, so `author_committer_time_gap` and `author_committer_mismatch` catch them instead
 - **How it is read**: the parent comes later in the `git log` stream, so its date is looked up through the `git cat-file --batch` process that already reads signatures. No dates are stored (ADR-001). A parent missing from a shallow clone is skipped
 - **Notes**: runs on copies too (see "Copies of a commit")
 
@@ -279,6 +280,7 @@ Detects a tag that points at a commit on no branch (SIG-019).
 - **Innocent causes**: projects that tag release commits which are never merged back
 - **Requirements**: the scan reaches such commits only with `--all-branches`, or when the checked-out commit is itself such a tag. A repository with no branch at all (a CI checkout of one tag) is skipped: every tag would qualify
 - **Base rate** (2026-12-21): 2 of 266 tags in minimap; 0 in event-stream, xz and thegreatsuspender. Not measured on php-src, whose test clone holds one branch
+- **On real attacks** (2026-12-21, known-bad test): fires on all 75 Trivy commits and on the reviewdog commit, once the test has pointed the hijacked tags at them again. On those repositories as they are today it cannot fire: the Trivy tags were deleted and the reviewdog tag was moved back, so no ref reaches the commits
 - **How it is read**: `git for-each-ref refs/tags` and `git rev-list --tags --not --branches --remotes`, once per scan (`src/refs.rs`). Only tagged commits are kept in memory
 - **Limits**: a tag that was moved to another commit **on** a branch is not detected. Git keeps no record of where a tag used to point
 

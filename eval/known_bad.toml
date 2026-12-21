@@ -8,16 +8,54 @@
 # checked out) and only ever reads them through the analyzer, which runs
 # `git log` and `git cat-file`. Never check one out, build it, or open its
 # files. Repositories that still ship live malware in their tree (the Octopus
-# Scanner set) are left out on purpose.
+# Scanner set) are left out on purpose. So is every repository whose default
+# branch still carries malware an attacker pushed.
+#
+# What the caches hold all the same:
+#   - Every cache has its labelled commits in the object store. That was true
+#     of the first five cases too.
+#   - Every pin added on 2026-12-21 is a commit made after the attacker's
+#     change was taken out. colors is the exception: its pin still has the
+#     maintainer's own sabotage, which prints and does not infect.
+#   - trivy-action and reviewdog-action-setup: the script puts back tags that
+#     point at the attackers' commits, and the trees of those commits hold a
+#     working secret stealer. HEAD is a clean commit in both caches. Checking
+#     out one of those tags would write the stealer to disk. To back this out,
+#     remove the two cases and delete their caches under target/known-bad/.
+#
+# Labels: the source of a label names the commit by its hash. The one
+# exception is the ForceMemo cases, where the source names the organisation
+# and describes the fingerprint, and the commit was found by that fingerprint.
+# Each of those notes says so.
 #
 # Roles:
 #   payload   the commit that carries or activates the malicious code
 #   enabling  a commit that prepared the attack and is harmless on its own
-#   forged    a commit pushed under someone else's name
+#   forged    a commit pushed under a name that is not the pusher's: another
+#             person's, or an invented one
 #
-# tier = "slow" cases run only with --slow.
-# all_branches = true adds a second run over every ref. That run is not pinned:
-# it sees whatever refs the clone had when it was fetched.
+# Case keys:
+#   tier = "slow"        runs only with --slow.
+#   incident = "..."     cases from one attack or campaign share it. The summary
+#                        counts incidents as well as histories, because several
+#                        histories hit by one attacker on one day are not
+#                        independent evidence. Defaults to the case name.
+#   all_branches = true  adds a second run over every ref. That run is not
+#                        pinned: it sees whatever refs the clone had when it
+#                        was fetched.
+#   head = false         skips the run from the pin alone, for a case whose
+#                        labelled commits sit on tags only.
+#   default.role, default.note, default.source
+#                        used by every commit of the case that leaves them out.
+#
+# Commit keys:
+#   tag = "..."          the tag that pointed at this commit while the attack
+#                        was live. The commit is on no ref today, so the script
+#                        fetches it by hash and points the tag at it again, in
+#                        the cache only (a tag of that name that exists today
+#                        is moved there). A run over such a case sees a
+#                        reconstructed ref state, not the repository as it is
+#                        now.
 
 [[case]]
 name = "event-stream"
@@ -56,12 +94,69 @@ about = "2024: a co-maintainer of two years hid a backdoor in binary test files 
   sha = "328c52da8a2bbb81307644efdb58db2c422d9ba7"
   role = "enabling"
   note = "breaks the Landlock sandbox feature test with a stray character"
-  source = "https://tukaani.org/xz-backdoor/"
+  source = "https://tukaani.org/xz-backdoor/review.html"
 
   [[case.commit]]
   sha = "4323bc3e0c1e1d2037d5e670a3bf6633e8a3031e"
   role = "enabling"
   note = "ignores build-to-host.m4, the file that carried the loader in release tarballs"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  # The next six are the rest of the eight commits the maintainer reverted as
+  # "the backdoor" (commit e93e13c8) and marks as backdoor commits in the
+  # review notes. All are by the same co-maintainer identity.
+
+  [[case.commit]]
+  sha = "e2870db5be1503e6a489fc3d47daf950d6f62723"
+  role = "payload"
+  note = "adds two RISC-V test files; the maintainer's review calls it the first commit preparing for the backdoor"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  [[case.commit]]
+  sha = "3060e1070b2421b26c0e17794c1307ec5622f11d"
+  role = "payload"
+  note = "rewrites the two RISC-V test files; per the review, an excuse to update something in the backdoor code"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  [[case.commit]]
+  sha = "0b4ccc91454dbcf0bf521b9bd51aa270581ee23c"
+  role = "payload"
+  note = "rewrites the two RISC-V test files again, the day of the second backdoored release"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  [[case.commit]]
+  sha = "82ecc538193b380a21622aea02b0ba078e7ade92"
+  role = "enabling"
+  note = "a source change presented as a Valgrind fix; the review lists it as one of the backdoor commits"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  [[case.commit]]
+  sha = "8c9b8b2063daa78ead9f648c2ec3c91e8615dffb"
+  role = "enabling"
+  note = "a small change to the same two source files, presented as typo fixes"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  [[case.commit]]
+  sha = "a3a29bbd5d86183fc7eae8f0182dace374e778d8"
+  role = "enabling"
+  note = "adds a test that uses one of the backdoor files"
+  source = "https://tukaani.org/xz-backdoor/review.html"
+
+  # Two patches sent under a second identity that exists nowhere else and
+  # later lobbied distributions to ship the backdoored release. The timeline
+  # says they may be innocent on their own; the maintainer's review does not
+  # mark them. Applied by the maintainer.
+
+  [[case.commit]]
+  sha = "23b5c36fb71904bfbe16bb20f976da38dadf6c3b"
+  role = "enabling"
+  note = "adds the ifunc check to the Autotools build; ifunc is the hook the backdoor later used"
+  source = "https://research.swtch.com/xz-timeline"
+
+  [[case.commit]]
+  sha = "b72d21202402a603db6d512fb9271cfa83249639"
+  role = "enabling"
+  note = "adds the ifunc check to the CMake build"
   source = "https://research.swtch.com/xz-timeline"
 
 [[case]]
@@ -82,7 +177,7 @@ name = "minimap"
 url = "https://github.com/atom-minimap/minimap.git"
 pin = "55460b3be717d80c56b0948963a20374b655dc10"
 tier = "fast"
-about = "2017: the maintainer added an advertising wrapper (Kite). Three other commits in the published label list no longer resolve."
+about = "2017: the maintainer added an advertising wrapper (Kite). The published label list has three more hashes under this project's name; they belong to other repositories (see the colors case)."
 
   [[case.commit]]
   sha = "16c11d82b889ce1260342e4fa7d6d1905c0fde45"
@@ -108,3 +203,343 @@ about = "2021: two commits with a remote-code-execution backdoor were pushed to 
   role = "forged"
   note = "re-adds the backdoor after it was reverted, in a second developer's name"
   source = "https://news-web.php.net/php.internals/113838"
+
+# ---------------------------------------------------------------------------
+# Added 2026-12-21 (ISSUE-019). Every label below was fixed before the
+# analyzer was run on it.
+# ---------------------------------------------------------------------------
+
+[[case]]
+name = "colors"
+url = "https://github.com/Marak/colors.js.git"
+pin = "3b1702a5ee1a9ae357a59597a74c000585178a10"
+tier = "fast"
+about = "2022: the maintainer sabotaged their own widely used library so that it printed garbage without end. The sabotage is still in the tree: it prints, it does not infect."
+
+  [[case.commit]]
+  sha = "074a0f8ed0c31c35d13d28632bd8a049ff136fb6"
+  role = "payload"
+  note = "adds the 'American flag' module the sabotaged release shipped; labelled malicious by Ganz et al., whose script files it under minimap"
+  source = "https://github.com/SAP-archive/security-research-commit-anomaly-detection/blob/main/src/utils/label_malicious_repos.py"
+
+[[case]]
+name = "aws-toolkit-vscode"
+url = "https://github.com/aws/aws-toolkit-vscode.git"
+pin = "8ce9fbeb32a92370800297f675b994594b878401"
+tier = "slow"
+about = "2025: an outsider used an over-scoped token to push to the repository of the Amazon Q extension; the change shipped in a release and was reverted five days later (CVE-2025-8217). About half of this project's commits are signed."
+
+  [[case.commit]]
+  sha = "678851bbe9776228f55e0460e66a6167ac2a1685"
+  role = "payload"
+  note = "adds a download step to the packaging script, under the subject line of the commit before it"
+  source = "https://www.theregister.com/2025/07/24/amazon_q_ai_prompt/"
+
+# Megalodon, 2026-05-18: 5,718 commits pushed to 5,561 repositories in six
+# hours with stolen tokens, each under an invented bot identity, each adding or
+# replacing a CI workflow that sends secrets out. The source publishes the
+# full list of commits. Taken here: the repositories of the five organisations
+# the write-up names that are still public, still hold the commit on their
+# default branch, and have since removed the change. Left out, of 43 listed
+# for those organisations: 18 that are gone, 6 where the commit is no longer
+# on the default branch, 2 whose default branch still carries the workflow,
+# and 10 forks of Android platform repositories.
+
+[[case]]
+name = "megalodon-tiledesk-llm"
+url = "https://github.com/Tiledesk/tiledesk-llm.git"
+pin = "c96d0a9ce0bd4ebeec8ca2d656bffea888fbbb27"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (424 commits)."
+
+  [[case.commit]]
+  sha = "0530d43d22f093162cbdc84175d2e8af152b91b8"
+  role = "forged"
+  note = "replaces a Docker publishing workflow; the workflow was rewritten the next day"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-tiledesk-chatbot"
+url = "https://github.com/Tiledesk/tiledesk-chatbot.git"
+pin = "5acbedd139b200726489e7f5e7311775356ac7d6"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (2,288 commits)."
+
+  [[case.commit]]
+  sha = "b6b4f7a38b70c6e7160a9882cadfd70c20630f12"
+  role = "forged"
+  note = "replaces a Docker publishing workflow; restored two days later"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-tiledesk-dashboard"
+url = "https://github.com/Tiledesk/tiledesk-dashboard.git"
+pin = "645888835c0364e5257984418ac151f1891e92ee"
+tier = "slow"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (9,416 commits)."
+
+  [[case.commit]]
+  sha = "26052247219905fae1d88b79572be8869a562bf9"
+  role = "forged"
+  note = "replaces the main workflow; restored two days later"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-tiledesk-profile"
+url = "https://github.com/Tiledesk/.github.git"
+pin = "8c64fad14ec948bb20dc6c0999fc4178583c26aa"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (171 commits)."
+
+  [[case.commit]]
+  sha = "60040fd2fccfe805b5d3a50fadbe803999c88080"
+  role = "forged"
+  note = "adds a workflow file to the organisation's profile repository; removed four days later"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-wise-docs"
+url = "https://github.com/WISE-Community/docs.git"
+pin = "2e837cddf7a79b760f5ed9567452cf18f0991053"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (71 commits)."
+
+  [[case.commit]]
+  sha = "ddb1ca9a4bebf3e9d6f46816db56a82120cb3db8"
+  role = "forged"
+  note = "adds a workflow file; removed in October"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-wise-docker-dev"
+url = "https://github.com/WISE-Community/WISE-Docker-Dev.git"
+pin = "f07dcee599effbde0f7065a75533556d0effe599"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (58 commits)."
+
+  [[case.commit]]
+  sha = "f20478a5d7bd8b8a41fe1f2289ea0c0a6e6f60e8"
+  role = "forged"
+  note = "adds a workflow file; removed two days later"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+[[case]]
+name = "megalodon-esp-wiz-toe"
+url = "https://github.com/Wiznet/esp_wiz_toe.git"
+pin = "463abb6f3a7817a1fa700fa5a97e5f9f4e3640f9"
+tier = "fast"
+incident = "megalodon"
+about = "2026: one of the Megalodon repositories (94 commits)."
+
+  [[case.commit]]
+  sha = "f0d2a298ec8b97c974dd21a0c9839119f3addb2a"
+  role = "forged"
+  note = "adds a workflow file; reverted eleven days later"
+  source = "https://safedep.io/megalodon-mass-github-repo-backdooring-ci-workflows/"
+
+# ForceMemo, 2026-03: with tokens stolen from developers' machines, the
+# attacker took the newest commit on a default branch, rebuilt it with malware
+# appended to a Python file, and force-pushed it. Author, author date and
+# message are the original's; the committer date is the day of the attack and
+# the committer email is the string "null". The source names the organisation
+# and that fingerprint but prints no hashes: each commit below is the one
+# commit in its history with the fingerprint, and each repository later added
+# a commit titled "security: remove the malware code" or similar. Taken here:
+# the organisation's own repositories (not forks) with at least 50 commits.
+# Left out: at least 17 more of its repositories with the same fingerprint
+# (forks, or fewer than 50 commits), and the repositories the write-up names
+# whose default branch is still the rewritten commit.
+
+[[case]]
+name = "forcememo-hydroroll"
+url = "https://github.com/HydroRoll-Team/HydroRoll.git"
+pin = "832831f337383c60a409a1ed425509f4e36fe138"
+tier = "fast"
+incident = "forcememo"
+about = "2026: one of the ForceMemo repositories (474 commits; named in the write-up)."
+
+  [[case.commit]]
+  sha = "9690d87417217fbbaa029eba01a8d69ea4d0d75e"
+  role = "forged"
+  note = "the branch tip rebuilt with malware appended to noxfile.py, found by the fingerprint the source describes"
+  source = "https://www.stepsecurity.io/blog/forcememo-hundreds-of-github-python-repos-compromised-via-account-takeover-and-force-push"
+
+[[case]]
+name = "forcememo-hydroroll-ipm"
+url = "https://github.com/HydroRoll-Team/ipm.git"
+pin = "5b3c2742ef44b8bfeec76d81987f952ba863b2c6"
+tier = "fast"
+incident = "forcememo"
+about = "2026: one of the ForceMemo repositories (240 commits)."
+
+  [[case.commit]]
+  sha = "57d26306cf155c6e1e0f3f1fed730b53a51ac991"
+  role = "forged"
+  note = "the branch tip rebuilt with malware appended to a new setup.py, found by the fingerprint the source describes"
+  source = "https://www.stepsecurity.io/blog/forcememo-hundreds-of-github-python-repos-compromised-via-account-takeover-and-force-push"
+
+[[case]]
+name = "forcememo-hydroroll-oneroll"
+url = "https://github.com/HydroRoll-Team/OneRoll.git"
+pin = "3b84ef25610ad2c80995936e76324bebea71c972"
+tier = "fast"
+incident = "forcememo"
+about = "2026: one of the ForceMemo repositories (85 commits)."
+
+  [[case.commit]]
+  sha = "0bca32791fca42d2c230308cccf23c7f49841743"
+  role = "forged"
+  note = "the branch tip rebuilt with malware appended to a new setup.py, found by the fingerprint the source describes"
+  source = "https://www.stepsecurity.io/blog/forcememo-hundreds-of-github-python-repos-compromised-via-account-takeover-and-force-push"
+
+[[case]]
+name = "forcememo-hydroroll-crp"
+url = "https://github.com/HydroRoll-Team/conventional_role_play.git"
+pin = "0f79436fe2e8dec411011314f758fd6bdae7ea6e"
+tier = "fast"
+incident = "forcememo"
+about = "2026: one of the ForceMemo repositories (79 commits)."
+
+  [[case.commit]]
+  sha = "5c58fa465d4ad968e7c0538f8bd242cc4cc6c2e5"
+  role = "forged"
+  note = "the branch tip rebuilt with malware appended to a new setup.py; the rebuilt commit is a merge, found by the fingerprint the source describes"
+  source = "https://www.stepsecurity.io/blog/forcememo-hundreds-of-github-python-repos-compromised-via-account-takeover-and-force-push"
+
+[[case]]
+name = "forcememo-hydroroll-echo"
+url = "https://github.com/HydroRoll-Team/echo.git"
+pin = "215d91de33f0c11fa2514fb96c056e5d4523900b"
+tier = "fast"
+incident = "forcememo"
+about = "2026: one of the ForceMemo repositories (63 commits)."
+
+  [[case.commit]]
+  sha = "7fb47536f5e3c20ccfada33e25644931d146445f"
+  role = "forged"
+  note = "the branch tip rebuilt with malware appended to a new setup.py, found by the fingerprint the source describes"
+  source = "https://www.stepsecurity.io/blog/forcememo-hundreds-of-github-python-repos-compromised-via-account-takeover-and-force-push"
+
+# Trivy, 2026-03-19: with stolen credentials the attacker force-pushed 75 of the
+# action's 76 version tags to 75 new commits. Each new commit swaps one script
+# for a credential stealer, sits on top of the then-current master commit, and
+# copies the author, both dates and the message of the release its tag used to
+# mark. The tags were later deleted, so today the commits are on no ref and
+# these tag names do not exist. The script fetches the commits by hash and
+# recreates the tags: the run below sees the ref state during the attack,
+# rebuilt from the source's tag-to-commit list.
+[[case]]
+name = "trivy-action"
+url = "https://github.com/aquasecurity/trivy-action.git"
+pin = "475ab18123c21804f6ef7a5d0f5c80d7f136cc78"
+tier = "fast"
+all_branches = true
+head = false
+about = "2026: 75 release tags of a widely used GitHub Action were moved to look-alike commits that steal CI secrets."
+default.role = "forged"
+default.note = "replaces entrypoint.sh; author, dates and message copied from the release its tag used to mark"
+default.source = "https://socket.dev/blog/trivy-under-attack-again-github-actions-compromise"
+commit = [
+  { sha = "f77738448eec70113cf711656914b61905b3bd47", tag = "0.0.1" },
+  { sha = "f5c9fd927027beaa3760d2a84daa8b00e6e5ee21", tag = "0.0.2" },
+  { sha = "22e864e71155122e2834eb0c10d0e7e0b8f65aa3", tag = "0.0.3" },
+  { sha = "6ec7aaf336b7d2593d980908be9bc4fed6d407c6", tag = "0.0.4" },
+  { sha = "555e7ad4c895c558c7214496df1cd56d1390c516", tag = "0.0.5" },
+  { sha = "794b6d99daefd5e27ecb33e12691c4026739bf98", tag = "0.0.6" },
+  { sha = "506d7ff06abc509692c600b5b69b4dc6ceaa4b15", tag = "0.0.7" },
+  { sha = "91d5e0a13afab54533a95f8019dd7530bd38a071", tag = "0.0.8" },
+  { sha = "252554b0e1130467f4301ba65c55a9c373508e35", tag = "0.0.9" },
+  { sha = "b9faa60f85f6f780a34b8d0faaf45b3e3966fdda", tag = "0.0.10" },
+  { sha = "3c615ac0f29e743eda8863377f9776619fd2db76", tag = "0.0.11" },
+  { sha = "c19401b2f58dc6d2632cb473d44be98dd8292a93", tag = "0.0.12" },
+  { sha = "4209dcadeaea6a7df69262fef1beeda940881d4d", tag = "0.0.13" },
+  { sha = "61fbe20b7589e6b61eedcd5fe1e958e1a95fbd13", tag = "0.0.14" },
+  { sha = "0d49ceb356f7d4735c63bd0d5c7e67665ec7f80c", tag = "0.0.15" },
+  { sha = "2e7964d59cd24d1fd2aa4d6a5f93b7f09ea96947", tag = "0.0.16" },
+  { sha = "1d74e4cf63b7cf083cf92bf5923cf037f7011c6b", tag = "0.0.17" },
+  { sha = "3201ddddd69a1419c6f1511a14c5945ba3217126", tag = "0.0.18" },
+  { sha = "ea56cd31d82b853932d50f1144e95b21817e52cf", tag = "0.0.19" },
+  { sha = "9738180dd24427b8824445dbbc23c30ffc1cb0d8", tag = "0.0.20" },
+  { sha = "ef3a510e3f94df3ea9fcd01621155ca5f2c3bf5b", tag = "0.0.21" },
+  { sha = "bb75a9059c2d5803db49e6ed6c6f7e0b367f96be", tag = "0.0.22" },
+  { sha = "9e8968cb83234f0de0217aa8c934a68a317ee518", tag = "0.1.0" },
+  { sha = "7f6f0ce52a59bdfc5757c3982aac2353b58f4c73", tag = "0.2.0" },
+  { sha = "0891663bc55073747be0eb864fbec3727840945d", tag = "0.2.1" },
+  { sha = "3dffed04dc90cf1c548f40577d642c52241ec76c", tag = "0.2.2" },
+  { sha = "cf1692a1fc7a47120e6508309765db7e33477946", tag = "0.2.3" },
+  { sha = "848d665ed24dc1a41f6b4b7c7ffac7693d6b37be", tag = "0.2.4" },
+  { sha = "fa4209b6182a4c1609ce34d40b67f5cfd7f00f53", tag = "0.2.5" },
+  { sha = "8cfb9c31cc944da57458555aa398bb99336d5a1f", tag = "0.3.0" },
+  { sha = "18f01febc4c3cd70ce6b94b70e69ab866fc033f5", tag = "0.4.0" },
+  { sha = "7b955a5ece1e1b085c12dac7ac10e0eb1f5b0d4d", tag = "0.4.1" },
+  { sha = "d488f4388ff4aa268906e25c2144f1433a4edec2", tag = "0.5.0" },
+  { sha = "fa78e67c0df002c509bcdea88677fb5e2fe6a9b1", tag = "0.5.1" },
+  { sha = "a5b4818debf2adbaba872aaffd6a0f64a26449fa", tag = "0.6.0" },
+  { sha = "6fc874a1f9d65052d4c67a314da1dae914f1daff", tag = "0.6.1" },
+  { sha = "2a51c5c5bb1fd1f0e134c9754f1702cfa359c3dd", tag = "0.6.2" },
+  { sha = "ddb6697447a97198bdef9bae00215059eb5e8bc2", tag = "0.7.0" },
+  { sha = "aa3c46a9643b18125abb8aefc13219014e9c4be8", tag = "0.7.1" },
+  { sha = "4bdcc5d9ef3ddb42ccc9126e6c07faa3df2807e3", tag = "0.8.0" },
+  { sha = "b745a35bad072d93a9b83080e9920ec52c6b5a27", tag = "0.9.0" },
+  { sha = "da73ae0790e458e878b300b57ceb5f81ac573b46", tag = "0.9.1" },
+  { sha = "7550f14b64c1c724035a075b36e71423719a1f30", tag = "0.9.2" },
+  { sha = "8aa8af3ea1de8e968a3e49a40afb063692ab8eae", tag = "0.10.0" },
+  { sha = "e53b0483d08da44da9dfe8a84bf2837e5163699b", tag = "0.11.0" },
+  { sha = "276ca9680f6df9016db12f7c48571e5c4639451d", tag = "0.11.1" },
+  { sha = "8ae5a08aec3013ee8f6132b2a9012b45002f8eaa", tag = "0.11.2" },
+  { sha = "820428afeb64484d311211658383ce7f79d31a0a", tag = "0.12.0" },
+  { sha = "cf19d27c8a7fb7a8bbf1e1000e9318749bcd82cf", tag = "0.13.0" },
+  { sha = "405e91f329294fb696f55793203abf1f6aba9b40", tag = "0.13.1" },
+  { sha = "2297a1b967ecc05ba2285eb6af56ab4da554ecae", tag = "0.14.0" },
+  { sha = "2b1dac84ff12ba56158b3a97e2941a587cb20da9", tag = "0.15.0" },
+  { sha = "f4f1785be270ae13f36f6a8cfbf6faaae50e660a", tag = "0.16.0" },
+  { sha = "3d1b5be1589a83fc98b82781c263708b2eb3b47b", tag = "0.16.1" },
+  { sha = "985447b035c447c1ed45f38fad7ca7a4254cb668", tag = "0.17.0" },
+  { sha = "85cb72f1e8ee5e6e44488cd6cbdbca94722f96ed", tag = "0.18.0" },
+  { sha = "38623bf26706d51c45647909dcfb669825442804", tag = "0.19.0" },
+  { sha = "9092287c0339a8102f91c5a257a7e27625d9d029", tag = "0.20.0" },
+  { sha = "b7befdc106c600585d3eec87d7e98e1c136839ae", tag = "0.21.0" },
+  { sha = "9ba3c3cd3b23d033cd91253a9e61a4bf59c8a670", tag = "0.22.0" },
+  { sha = "fd090040b5f584f4fcbe466878cb204d0735dcf4", tag = "0.23.0" },
+  { sha = "e0198fd2b6e1679e36d32933941182d9afa82f6f", tag = "0.24.0" },
+  { sha = "ddb94181dcbc723d96ffc07fddd14d97e4849016", tag = "0.25.0" },
+  { sha = "b7252377a3d82c73d497bfafa3eabe84de1d02c4", tag = "0.26.0" },
+  { sha = "66c90331c8b991e7895d37796ac712b5895dda3b", tag = "0.27.0" },
+  { sha = "c5967f85626795f647d4bf6eb67227f9b79e02f5", tag = "0.28.0" },
+  { sha = "9c000ba9d482773cbbc2c3544d61b109bc9eb832", tag = "0.29.0" },
+  { sha = "ad623e14ebdfe82b9627811d57b9a39e283d6128", tag = "0.30.0" },
+  { sha = "8519037888b189f13047371758f7aed2283c6b58", tag = "0.31.0" },
+  { sha = "fd429cf86db999572f3d9ca7c54561fdf7d388a4", tag = "0.32.0" },
+  { sha = "19851bef764b57ff95b35e66589f31949eeb229d", tag = "0.33.0" },
+  { sha = "91e7c2c36dcad14149d8e455b960af62a2ffb275", tag = "0.33.1" },
+  { sha = "ab6606b76e5a054be08cab3d07da323e90e751e8", tag = "0.34.0" },
+  { sha = "a9bc513ea7989e3234b395cafb8ed5ccc3755636", tag = "0.34.1" },
+  { sha = "ddb9da4475c1cef7d5389062bdfdfbdbd1394648", tag = "0.34.2" },
+]
+
+# reviewdog, 2025-03-11: the v1 tag of a GitHub Action pointed for about two
+# hours at a commit that dumps CI secrets into the build log, then was moved
+# back. It was the first step of the tj-actions/changed-files compromise,
+# whose own malicious commit is no longer served. The commit is on no ref
+# today; the script fetches it by hash and moves v1 onto it in the cache.
+[[case]]
+name = "reviewdog-action-setup"
+url = "https://github.com/reviewdog/action-setup.git"
+pin = "28844bc550674e1c90d0695ae29c3331f9444d36"
+tier = "fast"
+all_branches = true
+head = false
+about = "2025: a release tag of a GitHub Action was moved to a commit that leaks CI secrets (CVE-2025-30154)."
+
+  [[case.commit]]
+  sha = "f0d342d24037bb11d26b9bd8496e0808ba32e9ec"
+  role = "payload"
+  tag = "v1"
+  note = "adds 17 lines to install.sh on top of a three-month-old commit; v1 pointed at it for about two hours"
+  source = "https://github.com/advisories/GHSA-qmg3-hpqr-gqvc"

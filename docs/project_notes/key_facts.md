@@ -186,13 +186,22 @@ All read the repository; none checks out, fetches or writes refs.
 
 ### Known-Bad Evaluation (added 2026-12-21)
 
-- `eval/known_bad.toml` - Public repositories with a commit documented as malicious or forged: event-stream, xz, thegreatsuspender, minimap, php-src (slow tier). Each case has the repository URL, a pinned commit, and labelled commits with role and source
+- `eval/known_bad.toml` - Public repositories with a commit documented as malicious or forged. Each case has the repository URL, a pinned commit, and labelled commits with role and source. Since 2026-12-21 (ISSUE-019): 21 cases, 107 labelled commits, 11 incidents
+  - One history each: event-stream, xz (12 commits), thegreatsuspender, minimap, php-src (slow tier), colors, aws-toolkit-vscode (slow tier), reviewdog-action-setup, trivy-action (75 commits)
+  - Campaigns: megalodon (7 histories; tiledesk-dashboard is slow tier), forcememo (5 histories, one organisation)
+  - `incident` groups cases of one campaign; the run's summary counts by incident
+  - `tag` on a commit (trivy-action, reviewdog-action-setup): the commit is on no ref today. The script fetches it by hash and points that tag at it in the cache, so the case is scanned in the attack's ref state, rebuilt from the published list. Both cases run with `--all-branches` only (`head = false`)
+  - A case added on 2026-12-21 qualifies only if its commit is still served, sits in the pinned history (or under a rebuilt tag), and the default branch no longer carries an attacker's change. colors is the stated exception: the pin still has the maintainer's own sabotage, which prints and does not infect
+  - Results: as the repositories are today, 14 of 31 labelled commits reported, in 3 of 9 incidents. With the hijacked tags rebuilt, 76 of 76. Never add the two
 - `eval/known_bad.py` - Clones each case bare into `target/known-bad/` (one branch, unless the case is scanned with every branch), points it at the pin, runs the analyzer at default settings and with `--threshold 0`, and prints for every labelled commit its score, signals and position in the report (or, if not reported, its rank among all commits), plus how many commits were reported
-  - `uv run eval/known_bad.py run` (fast cases, seconds), `--slow` adds php-src (about 12 minutes), `--out FILE` saves the numbers, `--bin PATH` tests another build
+  - `uv run eval/known_bad.py run` (18 fast cases, about 20 seconds), `--slow` adds php-src (about 12 minutes) and two half-minute cases, `--case NAME` runs one case whatever its tier, `--out FILE` saves the numbers, `--bin PATH` tests another build
+  - A repository that can no longer be cloned is printed as UNAVAILABLE and the run goes on. A labelled commit the remote no longer serves is printed as not in this history
   - `uv run eval/known_bad.py compare BEFORE.json AFTER.json` shows what moved
-- `eval/results/` - Saved runs. Hashes, scores, signal names and counts only: no names or emails
+- `eval/results/` - Saved runs. Hashes, scores, signal names and counts only: no names or emails. Current baseline: `2026-12-21-grown-set.json`
 - It reports; it does not assert. A missed labelled commit is a result, not a test failure
-- **Safety rule**: these repositories are only ever cloned bare and read through git and the analyzer. Never check one out, build it, or open its files. The Octopus Scanner repositories are left out because their trees still hold the malware
+- **Safety rule**: these repositories are only ever cloned bare and read through git and the analyzer. Never check one out, build it, or open its files. The Octopus Scanner repositories are left out because their trees still hold the malware, and so is any repository whose default branch still carries malware an attacker pushed
+  - Since ISSUE-019 the rule is read as being about the default branch and the pin. Two caches go further than the first five did: in `trivy-action.git` and `reviewdog-action-setup.git` the rebuilt tags (76 in all) point at the attackers' commits, whose trees hold a working secret stealer. HEAD is a clean commit in both. To back this out, remove the two cases from the manifest and delete the two caches
 - **Gotcha**: bare-cloning a local clone copies only its local branches, so an `--all-branches` run then sees fewer commits (xz: 4,521 instead of 4,817). The script clones from the URL; `refs_fingerprint` in the results identifies the ref set an all-branches run saw
-- Do not tune weights or thresholds to make a labelled commit cross the line. Nine labelled commits are too few; report what did not move
+- Do not tune weights or thresholds to make a labelled commit cross the line. The set is 107 commits but 11 incidents, and 87 of the commits come from three campaigns; report what did not move
+- Fix a new label before running the analyzer on it, and keep it whatever it scores. A label's source must name the commit by hash (the ForceMemo cases are the stated exception)
 

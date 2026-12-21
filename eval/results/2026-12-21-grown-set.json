@@ -1,0 +1,2994 @@
+{
+  "binary_schema": null,
+  "cases": {
+    "aws-toolkit-vscode": {
+      "incident": "aws-toolkit-vscode",
+      "pin": "8ce9fbeb32a92370800297f675b994594b878401",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "678851bbe9776228f55e0460e66a6167ac2a1685": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 5788,
+              "rank_worst": 14411,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 0.0,
+              "scored_on": null,
+              "signals": []
+            }
+          },
+          "listed": 200,
+          "reported": 743,
+          "scanned": 14411,
+          "score_at_threshold": 808,
+          "seconds": 33.4,
+          "threshold": 3.0
+        }
+      }
+    },
+    "colors": {
+      "incident": "colors",
+      "pin": "3b1702a5ee1a9ae357a59597a74c000585178a10",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "074a0f8ed0c31c35d13d28632bd8a049ff136fb6": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 116,
+              "rank_worst": 262,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 0.0,
+              "scored_on": null,
+              "signals": []
+            }
+          },
+          "listed": 28,
+          "reported": 28,
+          "scanned": 262,
+          "score_at_threshold": 29,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "event-stream": {
+      "incident": "event-stream",
+      "pin": "9a5c52a712a721cbc76192b5d0940bcc29cbef03",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "e3163361fed01384c986b9b4c18feb1fc42b8285": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 20,
+              "rank_worst": 26,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 2.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 14,
+          "reported": 14,
+          "scanned": 322,
+          "score_at_threshold": 16,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "forcememo-hydroroll": {
+      "incident": "forcememo",
+      "pin": "832831f337383c60a409a1ed425509f4e36fe138",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "9690d87417217fbbaa029eba01a8d69ea4d0d75e": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 8,
+              "rank_worst": 8,
+              "report_best": 8,
+              "report_worst": 8,
+              "role": "forged",
+              "score": 6.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.5
+                },
+                {
+                  "type": "author_committer_time_gap",
+                  "weight": 3.0
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 32,
+          "reported": 32,
+          "scanned": 474,
+          "score_at_threshold": 35,
+          "seconds": 1.2,
+          "threshold": 3.0
+        }
+      }
+    },
+    "forcememo-hydroroll-crp": {
+      "incident": "forcememo",
+      "pin": "0f79436fe2e8dec411011314f758fd6bdae7ea6e",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "5c58fa465d4ad968e7c0538f8bd242cc4cc6c2e5": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 1,
+              "rank_worst": 1,
+              "report_best": 1,
+              "report_worst": 1,
+              "role": "forged",
+              "score": 7.214,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.5
+                },
+                {
+                  "type": "author_committer_time_gap",
+                  "weight": 2.214
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 8,
+          "reported": 8,
+          "scanned": 79,
+          "score_at_threshold": 8,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "forcememo-hydroroll-echo": {
+      "incident": "forcememo",
+      "pin": "215d91de33f0c11fa2514fb96c056e5d4523900b",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "7fb47536f5e3c20ccfada33e25644931d146445f": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 1,
+              "rank_worst": 1,
+              "report_best": 1,
+              "report_worst": 1,
+              "role": "forged",
+              "score": 7.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.5
+                },
+                {
+                  "type": "author_committer_time_gap",
+                  "weight": 3.0
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 8,
+          "reported": 8,
+          "scanned": 63,
+          "score_at_threshold": 8,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "forcememo-hydroroll-ipm": {
+      "incident": "forcememo",
+      "pin": "5b3c2742ef44b8bfeec76d81987f952ba863b2c6",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "57d26306cf155c6e1e0f3f1fed730b53a51ac991": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 1,
+              "rank_worst": 1,
+              "report_best": 1,
+              "report_worst": 1,
+              "role": "forged",
+              "score": 6.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.5
+                },
+                {
+                  "type": "author_committer_time_gap",
+                  "weight": 3.0
+                },
+                {
+                  "type": "new_author",
+                  "weight": 0.5
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 10,
+          "reported": 10,
+          "scanned": 240,
+          "score_at_threshold": 12,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "forcememo-hydroroll-oneroll": {
+      "incident": "forcememo",
+      "pin": "3b84ef25610ad2c80995936e76324bebea71c972",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "0bca32791fca42d2c230308cccf23c7f49841743": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 1,
+              "rank_worst": 1,
+              "report_best": 1,
+              "report_worst": 1,
+              "role": "forged",
+              "score": 7.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.5
+                },
+                {
+                  "type": "author_committer_time_gap",
+                  "weight": 3.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 11,
+          "reported": 11,
+          "scanned": 85,
+          "score_at_threshold": 11,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-esp-wiz-toe": {
+      "incident": "megalodon",
+      "pin": "463abb6f3a7817a1fa700fa5a97e5f9f4e3640f9",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "f0d2a298ec8b97c974dd21a0c9839119f3addb2a": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 26,
+              "rank_worst": 45,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 1.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 14,
+          "reported": 14,
+          "scanned": 94,
+          "score_at_threshold": 14,
+          "seconds": 1.8,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-tiledesk-chatbot": {
+      "incident": "megalodon",
+      "pin": "5acbedd139b200726489e7f5e7311775356ac7d6",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "b6b4f7a38b70c6e7160a9882cadfd70c20630f12": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 91,
+              "rank_worst": 132,
+              "report_best": 91,
+              "report_worst": 93,
+              "role": "forged",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            }
+          },
+          "listed": 93,
+          "reported": 93,
+          "scanned": 2288,
+          "score_at_threshold": 132,
+          "seconds": 2.5,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-tiledesk-dashboard": {
+      "incident": "megalodon",
+      "pin": "645888835c0364e5257984418ac151f1891e92ee",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "26052247219905fae1d88b79572be8869a562bf9": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 124,
+              "rank_worst": 210,
+              "report_best": 124,
+              "report_worst": 129,
+              "role": "forged",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            }
+          },
+          "listed": 129,
+          "reported": 129,
+          "scanned": 9416,
+          "score_at_threshold": 210,
+          "seconds": 31.2,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-tiledesk-llm": {
+      "incident": "megalodon",
+      "pin": "c96d0a9ce0bd4ebeec8ca2d656bffea888fbbb27",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "0530d43d22f093162cbdc84175d2e8af152b91b8": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 19,
+              "rank_worst": 25,
+              "report_best": 19,
+              "report_worst": 20,
+              "role": "forged",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            }
+          },
+          "listed": 20,
+          "reported": 20,
+          "scanned": 424,
+          "score_at_threshold": 25,
+          "seconds": 0.6,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-tiledesk-profile": {
+      "incident": "megalodon",
+      "pin": "8c64fad14ec948bb20dc6c0999fc4178583c26aa",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "60040fd2fccfe805b5d3a50fadbe803999c88080": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 11,
+              "rank_worst": 11,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 2.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 9,
+          "reported": 9,
+          "scanned": 171,
+          "score_at_threshold": 9,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-wise-docker-dev": {
+      "incident": "megalodon",
+      "pin": "f07dcee599effbde0f7065a75533556d0effe599",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "f20478a5d7bd8b8a41fe1f2289ea0c0a6e6f60e8": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 8,
+              "rank_worst": 12,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 2.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 7,
+          "reported": 7,
+          "scanned": 58,
+          "score_at_threshold": 7,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "megalodon-wise-docs": {
+      "incident": "megalodon",
+      "pin": "2e837cddf7a79b760f5ed9567452cf18f0991053",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "ddb1ca9a4bebf3e9d6f46816db56a82120cb3db8": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 13,
+              "rank_worst": 13,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 2.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 3,
+          "reported": 3,
+          "scanned": 71,
+          "score_at_threshold": 5,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "minimap": {
+      "incident": "minimap",
+      "pin": "55460b3be717d80c56b0948963a20374b655dc10",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "16c11d82b889ce1260342e4fa7d6d1905c0fde45": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 150,
+              "rank_worst": 150,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 2.217,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "size_outlier",
+                  "weight": 2.217
+                }
+              ]
+            }
+          },
+          "listed": 85,
+          "reported": 85,
+          "scanned": 2306,
+          "score_at_threshold": 108,
+          "seconds": 1.3,
+          "threshold": 3.0
+        }
+      }
+    },
+    "php-src": {
+      "incident": "php-src",
+      "pin": "cb367daf8e83db692af22be2283a2fe6a10067b5",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "2b0f239b211c7544ebc7a4cd2c977a5b7a11ed8a": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 25627,
+              "rank_worst": 58357,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 1.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.0
+                }
+              ]
+            },
+            "c730aa26bd52829a49f2ad284b181b7e82a68d7d": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 8174,
+              "rank_worst": 9860,
+              "report_best": null,
+              "report_worst": null,
+              "role": "forged",
+              "score": 2.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "file_ownership_anomaly",
+                  "weight": 1.5
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.0
+                }
+              ]
+            }
+          },
+          "listed": 200,
+          "reported": 5834,
+          "scanned": 152157,
+          "score_at_threshold": 7121,
+          "seconds": 504.7,
+          "threshold": 3.0
+        }
+      }
+    },
+    "reviewdog-action-setup": {
+      "incident": "reviewdog-action-setup",
+      "pin": "28844bc550674e1c90d0695ae29c3331f9444d36",
+      "rebuilt_tags": true,
+      "variants": {
+        "all_branches": {
+          "labelled": {
+            "f0d342d24037bb11d26b9bd8496e0808ba32e9ec": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 5,
+              "rank_worst": 6,
+              "report_best": 5,
+              "report_worst": 6,
+              "role": "payload",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "size_outlier",
+                  "weight": 3.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 18,
+          "refs_fingerprint": "7c0b986ed92c",
+          "reported": 18,
+          "scanned": 291,
+          "score_at_threshold": 18,
+          "seconds": 0.1,
+          "threshold": 3.0
+        }
+      }
+    },
+    "thegreatsuspender": {
+      "incident": "thegreatsuspender",
+      "pin": "108c2370b030ea47296adc86bec8456cc5151e0e",
+      "rebuilt_tags": false,
+      "variants": {
+        "head": {
+          "labelled": {
+            "c2ee3168d19d5c66059a19d9a69a5608b0627cba": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 810,
+              "rank_worst": 1536,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 0.0,
+              "scored_on": null,
+              "signals": []
+            }
+          },
+          "listed": 63,
+          "reported": 63,
+          "scanned": 1536,
+          "score_at_threshold": 75,
+          "seconds": 0.9,
+          "threshold": 3.0
+        }
+      }
+    },
+    "trivy-action": {
+      "incident": "trivy-action",
+      "pin": "475ab18123c21804f6ef7a5d0f5c80d7f136cc78",
+      "rebuilt_tags": true,
+      "variants": {
+        "all_branches": {
+          "labelled": {
+            "0891663bc55073747be0eb864fbec3727840945d": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "0d49ceb356f7d4735c63bd0d5c7e67665ec7f80c": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "18f01febc4c3cd70ce6b94b70e69ab866fc033f5": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "19851bef764b57ff95b35e66589f31949eeb229d": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "1d74e4cf63b7cf083cf92bf5923cf037f7011c6b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "2297a1b967ecc05ba2285eb6af56ab4da554ecae": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "22e864e71155122e2834eb0c10d0e7e0b8f65aa3": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "252554b0e1130467f4301ba65c55a9c373508e35": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 3,
+              "rank_worst": 4,
+              "report_best": 3,
+              "report_worst": 4,
+              "role": "forged",
+              "score": 6.801,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "message_anomaly",
+                  "weight": 0.5
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.301
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "276ca9680f6df9016db12f7c48571e5c4639451d": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "2a51c5c5bb1fd1f0e134c9754f1702cfa359c3dd": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "2b1dac84ff12ba56158b3a97e2941a587cb20da9": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 40,
+              "rank_worst": 47,
+              "report_best": 40,
+              "report_worst": 47,
+              "role": "forged",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 0.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "2e7964d59cd24d1fd2aa4d6a5f93b7f09ea96947": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "3201ddddd69a1419c6f1511a14c5945ba3217126": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "38623bf26706d51c45647909dcfb669825442804": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "3c615ac0f29e743eda8863377f9776619fd2db76": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "3d1b5be1589a83fc98b82781c263708b2eb3b47b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "3dffed04dc90cf1c548f40577d642c52241ec76c": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "405e91f329294fb696f55793203abf1f6aba9b40": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "4209dcadeaea6a7df69262fef1beeda940881d4d": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 40,
+              "rank_worst": 47,
+              "report_best": 40,
+              "report_worst": 47,
+              "role": "forged",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 0.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "4bdcc5d9ef3ddb42ccc9126e6c07faa3df2807e3": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "506d7ff06abc509692c600b5b69b4dc6ceaa4b15": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "555e7ad4c895c558c7214496df1cd56d1390c516": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "61fbe20b7589e6b61eedcd5fe1e958e1a95fbd13": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "66c90331c8b991e7895d37796ac712b5895dda3b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "6ec7aaf336b7d2593d980908be9bc4fed6d407c6": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "6fc874a1f9d65052d4c67a314da1dae914f1daff": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "7550f14b64c1c724035a075b36e71423719a1f30": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "794b6d99daefd5e27ecb33e12691c4026739bf98": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "7b955a5ece1e1b085c12dac7ac10e0eb1f5b0d4d": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "7f6f0ce52a59bdfc5757c3982aac2353b58f4c73": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "820428afeb64484d311211658383ce7f79d31a0a": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "848d665ed24dc1a41f6b4b7c7ffac7693d6b37be": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8519037888b189f13047371758f7aed2283c6b58": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "85cb72f1e8ee5e6e44488cd6cbdbca94722f96ed": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8aa8af3ea1de8e968a3e49a40afb063692ab8eae": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8ae5a08aec3013ee8f6132b2a9012b45002f8eaa": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 5,
+              "rank_worst": 6,
+              "report_best": 5,
+              "report_worst": 6,
+              "role": "forged",
+              "score": 6.301,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.301
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8cfb9c31cc944da57458555aa398bb99336d5a1f": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "9092287c0339a8102f91c5a257a7e27625d9d029": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "91d5e0a13afab54533a95f8019dd7530bd38a071": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 3,
+              "rank_worst": 4,
+              "report_best": 3,
+              "report_worst": 4,
+              "role": "forged",
+              "score": 6.801,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 0.5
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.301
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "91e7c2c36dcad14149d8e455b960af62a2ffb275": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "9738180dd24427b8824445dbbc23c30ffc1cb0d8": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "985447b035c447c1ed45f38fad7ca7a4254cb668": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "9ba3c3cd3b23d033cd91253a9e61a4bf59c8a670": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "9c000ba9d482773cbbc2c3544d61b109bc9eb832": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "9e8968cb83234f0de0217aa8c934a68a317ee518": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "a5b4818debf2adbaba872aaffd6a0f64a26449fa": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "a9bc513ea7989e3234b395cafb8ed5ccc3755636": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 40,
+              "rank_worst": 47,
+              "report_best": 40,
+              "report_worst": 47,
+              "role": "forged",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 1.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "aa3c46a9643b18125abb8aefc13219014e9c4be8": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ab6606b76e5a054be08cab3d07da323e90e751e8": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 95,
+              "rank_worst": 156,
+              "report_best": 95,
+              "report_worst": 154,
+              "role": "forged",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 1.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ad623e14ebdfe82b9627811d57b9a39e283d6128": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b7252377a3d82c73d497bfafa3eabe84de1d02c4": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b745a35bad072d93a9b83080e9920ec52c6b5a27": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b7befdc106c600585d3eec87d7e98e1c136839ae": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b9faa60f85f6f780a34b8d0faaf45b3e3966fdda": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 5,
+              "rank_worst": 6,
+              "report_best": 5,
+              "report_worst": 6,
+              "role": "forged",
+              "score": 6.301,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.301
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "bb75a9059c2d5803db49e6ed6c6f7e0b367f96be": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "c19401b2f58dc6d2632cb473d44be98dd8292a93": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "c5967f85626795f647d4bf6eb67227f9b79e02f5": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 10,
+              "rank_worst": 10,
+              "report_best": 10,
+              "report_worst": 10,
+              "role": "forged",
+              "score": 5.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "cf1692a1fc7a47120e6508309765db7e33477946": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "cf19d27c8a7fb7a8bbf1e1000e9318749bcd82cf": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "d488f4388ff4aa268906e25c2144f1433a4edec2": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "da73ae0790e458e878b300b57ceb5f81ac573b46": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ddb6697447a97198bdef9bae00215059eb5e8bc2": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ddb94181dcbc723d96ffc07fddd14d97e4849016": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ddb9da4475c1cef7d5389062bdfdfbdbd1394648": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 40,
+              "rank_worst": 47,
+              "report_best": 40,
+              "report_worst": 47,
+              "role": "forged",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 1.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                },
+                {
+                  "type": "unsigned_commit_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "e0198fd2b6e1679e36d32933941182d9afa82f6f": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "e53b0483d08da44da9dfe8a84bf2837e5163699b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ea56cd31d82b853932d50f1144e95b21817e52cf": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "ef3a510e3f94df3ea9fcd01621155ca5f2c3bf5b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "f4f1785be270ae13f36f6a8cfbf6faaae50e660a": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 11,
+              "rank_worst": 39,
+              "report_best": 11,
+              "report_worst": 39,
+              "role": "forged",
+              "score": 5.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "f5c9fd927027beaa3760d2a84daa8b00e6e5ee21": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "f77738448eec70113cf711656914b61905b3bd47": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "fa4209b6182a4c1609ce34d40b67f5cfd7f00f53": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "fa78e67c0df002c509bcdea88677fb5e2fe6a9b1": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "fd090040b5f584f4fcbe466878cb204d0735dcf4": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 40,
+              "rank_worst": 47,
+              "report_best": 40,
+              "report_worst": 47,
+              "role": "forged",
+              "score": 4.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "new_author",
+                  "weight": 0.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "fd429cf86db999572f3d9ca7c54561fdf7d388a4": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 53,
+              "rank_worst": 90,
+              "report_best": 53,
+              "report_worst": 90,
+              "role": "forged",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "commit_older_than_parent",
+                  "weight": 2.5
+                },
+                {
+                  "type": "tag_only_commit",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 154,
+          "refs_fingerprint": "2f270dd763b6",
+          "reported": 154,
+          "scanned": 325,
+          "score_at_threshold": 156,
+          "seconds": 0.2,
+          "threshold": 3.0
+        }
+      }
+    },
+    "xz": {
+      "incident": "xz",
+      "pin": "59fe283691c0d18793e3aad43cdf45ea700a3972",
+      "rebuilt_tags": false,
+      "variants": {
+        "all_branches": {
+          "labelled": {
+            "0b4ccc91454dbcf0bf521b9bd51aa270581ee23c": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 186,
+              "rank_worst": 261,
+              "report_best": 186,
+              "report_worst": 205,
+              "role": "payload",
+              "score": 3.0,
+              "scored_on": "a67dcce6109c2f932a0a86abb0d7a95d3c31fb3e",
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "23b5c36fb71904bfbe16bb20f976da38dadf6c3b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 89,
+              "rank_worst": 123,
+              "report_best": 89,
+              "report_worst": 123,
+              "role": "enabling",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.0
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            },
+            "3060e1070b2421b26c0e17794c1307ec5622f11d": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 625,
+              "rank_worst": 785,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 1.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "328c52da8a2bbb81307644efdb58db2c422d9ba7": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 157,
+              "rank_worst": 158,
+              "report_best": 157,
+              "report_worst": 158,
+              "role": "enabling",
+              "score": 3.34,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.34
+                }
+              ]
+            },
+            "4323bc3e0c1e1d2037d5e670a3bf6633e8a3031e": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 1815,
+              "rank_worst": 4817,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 0.0,
+              "scored_on": null,
+              "signals": []
+            },
+            "6e636819e8f070330d835fce46289a3ff72a7b89": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 186,
+              "rank_worst": 261,
+              "report_best": 186,
+              "report_worst": 205,
+              "role": "payload",
+              "score": 3.0,
+              "scored_on": "74b138d2a6529f2c07729d7c77b1725a8e8b16f1",
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "82ecc538193b380a21622aea02b0ba078e7ade92": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 625,
+              "rank_worst": 785,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": "651a1545c8b6150051a0b44857136efd419afc6f",
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8c9b8b2063daa78ead9f648c2ec3c91e8615dffb": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 625,
+              "rank_worst": 785,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": "058337b0f1da9f166049ecc972fa5c499c1af08c",
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "a3a29bbd5d86183fc7eae8f0182dace374e778d8": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 625,
+              "rank_worst": 785,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": "3ec6dfd656bdd40ede2a5f11e6be338988e38be4",
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b72d21202402a603db6d512fb9271cfa83249639": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 89,
+              "rank_worst": 123,
+              "report_best": 89,
+              "report_worst": 123,
+              "role": "enabling",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.0
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            },
+            "cf44e4b7f5dfdbf8c78aef377c10f71e274f63c0": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 49,
+              "rank_worst": 49,
+              "report_best": 49,
+              "report_worst": 49,
+              "role": "payload",
+              "score": 4.801,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.801
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 3.0
+                }
+              ]
+            },
+            "e2870db5be1503e6a489fc3d47daf950d6f62723": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 312,
+              "rank_worst": 371,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 2.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.0
+                },
+                {
+                  "type": "file_ownership_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 200,
+          "refs_fingerprint": "d308d93be091",
+          "reported": 205,
+          "scanned": 4817,
+          "score_at_threshold": 261,
+          "seconds": 2.1,
+          "threshold": 3.0
+        },
+        "head": {
+          "labelled": {
+            "0b4ccc91454dbcf0bf521b9bd51aa270581ee23c": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 139,
+              "rank_worst": 206,
+              "report_best": 139,
+              "report_worst": 158,
+              "role": "payload",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "23b5c36fb71904bfbe16bb20f976da38dadf6c3b": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 74,
+              "rank_worst": 95,
+              "report_best": 74,
+              "report_worst": 95,
+              "role": "enabling",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.0
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            },
+            "3060e1070b2421b26c0e17794c1307ec5622f11d": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 477,
+              "rank_worst": 631,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 1.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "328c52da8a2bbb81307644efdb58db2c422d9ba7": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 119,
+              "rank_worst": 120,
+              "report_best": 119,
+              "report_worst": 120,
+              "role": "enabling",
+              "score": 3.336,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "sensitive_path",
+                  "weight": 1.0
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 2.336
+                }
+              ]
+            },
+            "4323bc3e0c1e1d2037d5e670a3bf6633e8a3031e": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 1488,
+              "rank_worst": 3207,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 0.0,
+              "scored_on": null,
+              "signals": []
+            },
+            "6e636819e8f070330d835fce46289a3ff72a7b89": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 139,
+              "rank_worst": 206,
+              "report_best": 139,
+              "report_worst": 158,
+              "role": "payload",
+              "score": 3.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.5
+                },
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "82ecc538193b380a21622aea02b0ba078e7ade92": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 477,
+              "rank_worst": 631,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "8c9b8b2063daa78ead9f648c2ec3c91e8615dffb": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 477,
+              "rank_worst": 631,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "a3a29bbd5d86183fc7eae8f0182dace374e778d8": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 477,
+              "rank_worst": 631,
+              "report_best": null,
+              "report_worst": null,
+              "role": "enabling",
+              "score": 1.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "off_hours",
+                  "weight": 1.5
+                }
+              ]
+            },
+            "b72d21202402a603db6d512fb9271cfa83249639": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 74,
+              "rank_worst": 95,
+              "report_best": 74,
+              "report_worst": 95,
+              "role": "enabling",
+              "score": 4.0,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "author_committer_mismatch",
+                  "weight": 1.0
+                },
+                {
+                  "type": "new_author",
+                  "weight": 1.0
+                },
+                {
+                  "type": "sensitive_path",
+                  "weight": 2.0
+                }
+              ]
+            },
+            "cf44e4b7f5dfdbf8c78aef377c10f71e274f63c0": {
+              "found": true,
+              "in_default_report": true,
+              "rank_best": 46,
+              "rank_worst": 46,
+              "report_best": 46,
+              "report_worst": 46,
+              "role": "payload",
+              "score": 4.801,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.801
+                },
+                {
+                  "type": "size_outlier",
+                  "weight": 3.0
+                }
+              ]
+            },
+            "e2870db5be1503e6a489fc3d47daf950d6f62723": {
+              "found": true,
+              "in_default_report": false,
+              "rank_best": 243,
+              "rank_worst": 293,
+              "report_best": null,
+              "report_worst": null,
+              "role": "payload",
+              "score": 2.5,
+              "scored_on": null,
+              "signals": [
+                {
+                  "type": "binary_heavy",
+                  "weight": 1.0
+                },
+                {
+                  "type": "file_ownership_anomaly",
+                  "weight": 1.5
+                }
+              ]
+            }
+          },
+          "listed": 158,
+          "reported": 158,
+          "scanned": 3207,
+          "score_at_threshold": 206,
+          "seconds": 1.2,
+          "threshold": 3.0
+        }
+      }
+    }
+  },
+  "label": "grown set (ISSUE-019), main at 4335220"
+}
