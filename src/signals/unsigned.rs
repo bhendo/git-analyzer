@@ -8,7 +8,7 @@ use crate::baseline::{ActorBaseline, SigningCount};
 use crate::report::Signal;
 use crate::scanner::committer_key;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 /// Share of signed commits at or above which an identity "normally signs".
 pub const SIGNED_RATE_THRESHOLD: f64 = 0.8;
@@ -35,6 +35,14 @@ impl SignalDetector for UnsignedCommitAnomalyDetector {
         "Detect unsigned commits from identities that normally sign"
     }
 
+    fn kind(&self) -> SignalKind {
+        SignalKind::Signing
+    }
+
+    fn applies_to_copies(&self) -> bool {
+        true
+    }
+
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
         if ctx.commit.signature.is_signed() {
             return vec![];
@@ -44,7 +52,9 @@ impl SignalDetector for UnsignedCommitAnomalyDetector {
             signed: baseline.signed_commits,
             total: baseline.total_commits(),
         };
-        let author_normally_signed = normally_signs(author_count);
+        // A cherry-pick is signed, or not, by whoever made the copy. What the
+        // author usually does says nothing about it.
+        let author_normally_signed = !ctx.is_copy && normally_signs(author_count);
 
         let committer = committer_key(ctx.commit, ctx.aliases);
         let committer_count = ctx.all_baselines.committer_signing(committer);
@@ -176,6 +186,29 @@ mod tests {
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 1.5).abs() < 0.01);
         assert!(signals[0].value.contains("committer=noreply@github.com"));
+    }
+
+    #[test]
+    fn a_copy_is_judged_by_its_committer_alone() {
+        // The author signs everything. Whoever cherry-picked this never signs.
+        const PICKER: &str = "picker@example.com";
+        let commit = make_commit_with_emails(10, 5, 1, 14, AUTHOR, PICKER);
+        let fixture = fixture_with_committer(PICKER, 30, 0);
+        let mut ctx = fixture.context(&commit);
+        let author = author_baseline(50, 50);
+
+        assert_eq!(UnsignedCommitAnomalyDetector.detect(&ctx, &author).len(), 1);
+
+        ctx.is_copy = true;
+        assert!(UnsignedCommitAnomalyDetector.detect(&ctx, &author).is_empty());
+
+        // A copy made by someone who does sign is still worth a look.
+        let fixture = fixture_with_committer(PICKER, 30, 30);
+        let mut ctx = fixture.context(&commit);
+        ctx.is_copy = true;
+        let signals = UnsignedCommitAnomalyDetector.detect(&ctx, &author);
+        assert_eq!(signals.len(), 1);
+        assert!((signals[0].weight - 1.5).abs() < 0.01);
     }
 
     #[test]

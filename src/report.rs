@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::HashMap;
 
+use crate::signals::SignalKind;
 use crate::signature::SignatureInfo;
 
 #[derive(Serialize)]
@@ -21,6 +22,10 @@ pub struct ScanConfig {
     pub until: Option<String>,
     pub top: usize,
     pub threshold: f64,
+    /// Different kinds of evidence a commit needs before it is reported, as
+    /// applied: lower than what was asked for when the active signals cover
+    /// fewer kinds.
+    pub min_signal_kinds: usize,
     pub first_commit_window: usize,
     pub aliases: Option<String>,
     pub sensitive_paths: Option<String>,
@@ -28,6 +33,8 @@ pub struct ScanConfig {
     pub actor_top_commits: usize,
     pub actor_ranking: String,
     pub all_branches: bool,
+    /// Whether cherry-picked copies were recognised and scored once.
+    pub collapse_copies: bool,
     /// Whether merge commits were scanned for what they themselves introduced.
     pub merge_diff: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -40,6 +47,12 @@ pub struct ScanConfig {
 pub struct ScanStats {
     pub scanned_commits: u64,
     pub suspicious_count: u64,
+    /// Commits that reached the score threshold on fewer kinds of evidence
+    /// than `scan.min_signal_kinds` and were left out of the report.
+    pub held_back_count: u64,
+    /// Commits recognised as copies of an older commit and scored only on
+    /// what is their own. Always 0 unless `scan.collapse_copies` is true.
+    pub copy_commits: u64,
     pub actor_count: u64,
     pub suspicious_actor_count: u64,
     /// Commits carrying a signature of any kind. Not verified.
@@ -61,7 +74,17 @@ pub struct SuspiciousCommit {
     /// Signature presence, type and claimed key. Not verified.
     pub signature: SignatureInfo,
     pub score: f64,
+    /// The distinct kinds of evidence among `signals`.
+    pub signal_kinds: Vec<SignalKind>,
     pub signals: Vec<Signal>,
+    /// The older commit this one repeats, when it is a copy (a cherry-pick
+    /// onto another branch). A copy is scored only on what is its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<String>,
+    /// Later commits that repeat this one, newest first. Present when there
+    /// are any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<String>,
     pub summary: CommitSummary,
 }
 

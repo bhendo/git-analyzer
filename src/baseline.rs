@@ -1,6 +1,8 @@
 use chrono::{DateTime, Timelike, Utc};
 use std::collections::HashMap;
 
+use crate::sensitive_paths::{CategoryCounts, SensitiveCategory};
+
 #[derive(Debug, Default, Clone)]
 pub struct Welford {
     count: u64,
@@ -50,7 +52,8 @@ pub struct SizeStats {
 pub struct ActorBaseline {
     pub size: SizeStats,
     pub hourly_histogram: [u64; 24],
-    pub sensitive_path_touches: u64,
+    /// Commits by this actor that touched a sensitive file, per category.
+    pub sensitive_touches: CategoryCounts,
     /// Directory -> SHA of this actor's earliest commit that touched it.
     /// A directory is new to the actor only in that one commit.
     pub dir_first_touch: HashMap<String, String>,
@@ -64,15 +67,6 @@ pub struct ActorBaseline {
 impl ActorBaseline {
     pub fn total_commits(&self) -> u64 {
         self.hourly_histogram.iter().sum()
-    }
-
-    /// Returns the ratio of commits that touched sensitive paths.
-    pub fn sensitive_touch_rate(&self) -> f64 {
-        let total = self.total_commits();
-        if total == 0 {
-            return 0.0;
-        }
-        self.sensitive_path_touches as f64 / total as f64
     }
 }
 
@@ -99,6 +93,8 @@ pub struct BaselineStats {
     first_commit_changes: Welford,
     /// Signing counts keyed by committer, since the committer is who signs.
     committer_signing: HashMap<String, SigningCount>,
+    /// Commits by anyone that touched a sensitive file, per category.
+    repo_sensitive_touches: CategoryCounts,
 }
 
 impl BaselineStats {
@@ -145,13 +141,30 @@ impl BaselineStats {
         self.actors.len()
     }
 
-    /// Increment the sensitive path touch count for an actor.
-    pub fn update_sensitive_touch(&mut self, actor: &str) {
+    /// Count one commit by `actor` against each sensitive category it touched.
+    pub fn update_sensitive_touch(
+        &mut self,
+        actor: &str,
+        touched: &[bool; SensitiveCategory::COUNT],
+    ) {
+        if !touched.contains(&true) {
+            return;
+        }
         let baseline = self
             .actors
             .entry(actor.to_string())
             .or_insert_with(ActorBaseline::default);
-        baseline.sensitive_path_touches += 1;
+        for (index, hit) in touched.iter().enumerate() {
+            if *hit {
+                baseline.sensitive_touches[index] += 1;
+                self.repo_sensitive_touches[index] += 1;
+            }
+        }
+    }
+
+    /// Commits in the whole history that touched each sensitive category.
+    pub fn repo_sensitive_touches(&self) -> CategoryCounts {
+        self.repo_sensitive_touches
     }
 
     /// Record that `sha` by `actor` touched `dir`.
@@ -182,6 +195,7 @@ impl BaselineStats {
     }
 
     /// Record whether a commit was signed, for its author and its committer.
+    #[cfg(test)]
     pub fn update_signing(&mut self, actor: &str, committer: &str, signed: bool) {
         if signed {
             let baseline = self
@@ -197,6 +211,39 @@ impl BaselineStats {
         count.total += 1;
         if signed {
             count.signed += 1;
+        }
+    }
+
+    /// Count a commit for its committer's signing habits only.
+    pub fn update_committer_signing(&mut self, committer: &str, signed: bool) {
+        let count = self
+            .committer_signing
+            .entry(committer.to_string())
+            .or_default();
+        count.total += 1;
+        if signed {
+            count.signed += 1;
+        }
+    }
+
+    /// Replace the signature state counted for one of the actor's commits.
+    ///
+    /// When a change exists in several copies, the baseline pass first counts
+    /// the newest copy and then meets the older ones. The author's signing
+    /// habit should reflect the original, so each older copy replaces what
+    /// the newer one contributed.
+    pub fn replace_author_signature(&mut self, actor: &str, was_signed: bool, is_signed: bool) {
+        if was_signed == is_signed {
+            return;
+        }
+        let baseline = self
+            .actors
+            .entry(actor.to_string())
+            .or_insert_with(ActorBaseline::default);
+        if is_signed {
+            baseline.signed_commits += 1;
+        } else {
+            baseline.signed_commits = baseline.signed_commits.saturating_sub(1);
         }
     }
 

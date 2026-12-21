@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 pub const MIN_FIRST_COMMIT_ZSCORE: f64 = 2.0;
 
@@ -17,6 +17,10 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
 
     fn description(&self) -> &'static str {
         "Detect unusually large first commits from new contributors"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Size
     }
 
     fn detect(&self, ctx: &CommitContext, _baseline: &ActorBaseline) -> Vec<Signal> {

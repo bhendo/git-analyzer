@@ -3,7 +3,7 @@
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector, SizeMetrics};
+use super::{CommitContext, SignalDetector, SignalKind, SizeMetrics};
 
 pub const MIN_SIZE_ZSCORE: f64 = 2.0;
 
@@ -22,6 +22,10 @@ impl SignalDetector for SizeOutlierDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits where size metrics are statistical outliers"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Size
     }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {

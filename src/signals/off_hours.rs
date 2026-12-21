@@ -3,7 +3,7 @@
 use crate::baseline::{parse_hour, ActorBaseline};
 use crate::report::Signal;
 
-use super::{CommitContext, SignalDetector};
+use super::{CommitContext, SignalDetector, SignalKind};
 
 pub const OFF_HOURS_RATIO: f64 = 0.05;
 pub const MIN_COMMITS_FOR_HOUR_SIGNAL: u64 = 20;
@@ -18,6 +18,10 @@ impl SignalDetector for OffHoursDetector {
 
     fn description(&self) -> &'static str {
         "Detect commits made during unusual hours for the actor"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Timing
     }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {

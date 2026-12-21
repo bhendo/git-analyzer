@@ -42,6 +42,14 @@ const DAVE: Person = Person {
     name: "Dave",
     email: "dave@example.com",
 };
+const ERIN: Person = Person {
+    name: "Erin",
+    email: "erin@example.com",
+};
+const FRANK: Person = Person {
+    name: "Frank",
+    email: "frank@example.com",
+};
 
 struct TestRepo {
     dir: PathBuf,
@@ -124,9 +132,39 @@ impl TestRepo {
         message: &str,
         config: &[&str],
     ) -> String {
-        self.git(&["add", "-A"]);
-        let date = format!("{} +0000", BASE_TIME + self.day * 86_400);
+        let day = self.day;
         self.day += 1;
+        self.commit_on_day(author, committer, message, config, day)
+    }
+
+    /// Stage everything and commit with both dates set to `day`, without
+    /// moving the repository's clock.
+    fn commit_on_day(
+        &mut self,
+        author: Person,
+        committer: Person,
+        message: &str,
+        config: &[&str],
+        day: u64,
+    ) -> String {
+        self.commit_dated(author, day, committer, day, message, config)
+    }
+
+    /// Stage everything and commit with the author date on `author_day` and
+    /// the commit date on `committer_day`, without moving the repository's
+    /// clock.
+    fn commit_dated(
+        &mut self,
+        author: Person,
+        author_day: u64,
+        committer: Person,
+        committer_day: u64,
+        message: &str,
+        config: &[&str],
+    ) -> String {
+        self.git(&["add", "-A"]);
+        let author_date = format!("{} +0000", BASE_TIME + author_day * 86_400);
+        let committer_date = format!("{} +0000", BASE_TIME + committer_day * 86_400);
 
         let mut cmd = self.git_command();
         for setting in config {
@@ -138,13 +176,33 @@ impl TestRepo {
             .env("GIT_AUTHOR_EMAIL", author.email)
             .env("GIT_COMMITTER_NAME", committer.name)
             .env("GIT_COMMITTER_EMAIL", committer.email)
-            .env("GIT_AUTHOR_DATE", &date)
-            .env("GIT_COMMITTER_DATE", &date)
+            .env("GIT_AUTHOR_DATE", &author_date)
+            .env("GIT_COMMITTER_DATE", &committer_date)
             .output()
             .expect("run git commit");
         assert!(
             output.status.success(),
             "git commit failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        self.git(&["rev-parse", "HEAD"])
+    }
+
+    /// Cherry-pick `sha` onto the current branch as `committer`, on `day`.
+    /// The author and author date stay those of the original.
+    fn cherry_pick(&mut self, sha: &str, committer: Person, day: u64) -> String {
+        let date = format!("{} +0000", BASE_TIME + day * 86_400);
+        let output = self
+            .git_command()
+            .args(["cherry-pick", sha])
+            .env("GIT_COMMITTER_NAME", committer.name)
+            .env("GIT_COMMITTER_EMAIL", committer.email)
+            .env("GIT_COMMITTER_DATE", &date)
+            .output()
+            .expect("run git cherry-pick");
+        assert!(
+            output.status.success(),
+            "git cherry-pick failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
         self.git(&["rev-parse", "HEAD"])
@@ -362,7 +420,8 @@ fn planted_commits_are_scored_through_both_passes() {
     let (report, stderr) = repo.scan(&[]);
     let all = repo.scan_all(&[]);
 
-    assert_eq!(report["schema_version"], "mvp-005");
+    assert_eq!(report["schema_version"], "mvp-006");
+    assert_eq!(report["scan"]["min_signal_kinds"], 2);
     assert_eq!(report["scan"]["merge_diff"], true);
     assert_eq!(
         all["stats"]["unparsed_numstat_lines"], 0,
@@ -393,6 +452,16 @@ fn planted_commits_are_scored_through_both_passes() {
         vec!["file_ownership_anomaly", "sensitive_path"],
         "planted CI edit signals: {}",
         planted["signals"]
+    );
+    // What the files can do, and where she has worked: two kinds of evidence.
+    assert_eq!(planted["signal_kinds"], serde_json::json!(["target", "location"]));
+    // Bob made the one earlier CI edit, so Alice is an outsider to those files.
+    let sensitive_value = signals_of(planted, "sensitive_path")[0]["value"]
+        .as_str()
+        .unwrap();
+    assert!(
+        sensitive_value.contains("category=ci_cd prior_edits=0 repo_prior_edits=1"),
+        "{sensitive_value}"
     );
     assert!(
         (planted["score"].as_f64().unwrap() - 4.0).abs() < 1e-9,
@@ -429,13 +498,27 @@ fn planted_commits_are_scored_through_both_passes() {
     );
 
     // --- A large commit yields one size signal, not one per metric.
-    let large = commit_in(&report, &history.large_commit, "large commit");
+    let large = commit_in(&all, &history.large_commit, "large commit");
     let size_signals = signals_of(large, "size_outlier");
     assert_eq!(size_signals.len(), 1, "size signals: {}", large["signals"]);
     let size_value = size_signals[0]["value"].as_str().unwrap();
     assert!(size_value.contains("additions=3000"), "{size_value}");
     assert!(size_value.contains("files_changed=6"), "{size_value}");
     assert!(size_signals[0]["weight"].as_f64().unwrap() <= 3.0);
+
+    // --- Size is one kind of evidence. Alone it reaches the threshold and is
+    // held back; asking for one kind brings it back.
+    assert_eq!(large["signal_kinds"], serde_json::json!(["size"]));
+    assert!(large["score"].as_f64().unwrap() >= 3.0);
+    assert!(
+        find_commit(&report, &history.large_commit).is_none(),
+        "a commit with one kind of evidence is not in the default report"
+    );
+    assert!(report["stats"]["held_back_count"].as_u64().unwrap() >= 1);
+    let (one_kind, _) = repo.scan(&["--min-signal-kinds", "1"]);
+    assert!(find_commit(&one_kind, &history.large_commit).is_some());
+    assert_eq!(one_kind["stats"]["held_back_count"], 0);
+    assert_eq!(all["stats"]["held_back_count"], 0, "threshold 0 lists everything");
 
     // --- A multibyte message no longer aborts the scan.
     let fixup = commit_in(&all, &history.fixup_commit, "fixup commit");
@@ -611,4 +694,544 @@ fn merge_of_three_branches_is_not_reported_as_unparsed_rows() {
         !stderr.contains("could not be parsed"),
         "no unparsed-row warning expected, got: {stderr}"
     );
+}
+
+/// Forty days of history by Bob, who also maintains the dependency file.
+fn established_project(name: &str) -> TestRepo {
+    let mut repo = TestRepo::new(name);
+    repo.write("package.json", "{\n  \"dependencies\": {}\n}\n");
+    repo.write("src/lib/l.txt", "lib\n");
+    repo.commit(BOB, "Initial project layout with a dependency file");
+    for i in 1..=40usize {
+        repo.append_lines("src/lib/l.txt", &format!("lib {i}"), (i * 5 % 17) + 1);
+        if i % 8 == 0 {
+            repo.append_lines("package.json", &format!("dep {i}"), 1);
+        }
+        repo.commit(BOB, &format!("Extend library module with helper number {i}"));
+    }
+    repo
+}
+
+#[test]
+fn a_new_author_adds_weight_to_other_evidence_only() {
+    let mut repo = established_project("newcomer");
+
+    // Erin appears on day 41. Her first commit is unremarkable.
+    repo.append_lines("src/lib/l.txt", "erin", 3);
+    let plain = repo.commit(ERIN, "Fix a typo in the library module helper text");
+
+    // Two days later she edits the dependency file, which only Bob has edited.
+    repo.day += 1;
+    repo.append_lines("package.json", "flatmap", 1);
+    let dependency_edit = repo.commit(ERIN, "Add the flat map helper to the dependency list");
+
+    // Frank is new too. His patch is committed by Bob, as a newcomer's is.
+    repo.append_lines("src/lib/l.txt", "frank", 3);
+    let applied_patch = repo.commit_with(
+        FRANK,
+        BOB,
+        "Handle the empty input case in the library module",
+        &[],
+    );
+
+    let all = repo.scan_all(&[]);
+
+    let plain = commit_in(&all, &plain, "newcomer's plain commit");
+    assert!(
+        plain["signals"].as_array().unwrap().is_empty(),
+        "being new is not a signal by itself: {}",
+        plain["signals"]
+    );
+
+    let edit = commit_in(&all, &dependency_edit, "newcomer's dependency edit");
+    assert_eq!(
+        signal_types(edit),
+        vec!["new_author", "sensitive_path"],
+        "signals: {}",
+        edit["signals"]
+    );
+    assert_eq!(edit["signal_kinds"], serde_json::json!(["target", "tenure"]));
+    let sensitive = signals_of(edit, "sensitive_path")[0];
+    let sensitive_value = sensitive["value"].as_str().unwrap();
+    // Bob made all six earlier edits, so she gets the outsider bonus even
+    // though half of her own commits touch the file.
+    assert!(
+        sensitive_value.contains("category=dependency prior_edits=0 repo_prior_edits=6"),
+        "{sensitive_value}"
+    );
+    assert!((sensitive["weight"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+    let new_author = signals_of(edit, "new_author")[0];
+    assert_eq!(
+        new_author["value"],
+        "days_since_first_commit=2.0 earlier_commits=1"
+    );
+    assert!((new_author["weight"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+
+    let patch = commit_in(&all, &applied_patch, "newcomer's patch applied by a maintainer");
+    assert_eq!(
+        signal_types(patch),
+        vec!["author_committer_mismatch"],
+        "a new author does not corroborate how a patch arrived: {}",
+        patch["signals"]
+    );
+}
+
+/// The kinds of evidence on a commit, sorted.
+fn kinds_of(commit: &Value) -> Vec<String> {
+    let mut kinds: Vec<String> = commit["signal_kinds"]
+        .as_array()
+        .expect("signal_kinds")
+        .iter()
+        .map(|kind| kind.as_str().unwrap().to_string())
+        .collect();
+    kinds.sort();
+    kinds
+}
+
+/// The shape of a rewritten history: a commit that carries an established
+/// author's name and an old author date, committed much later by an identity
+/// the repository has never seen. Its two signals are about different things,
+/// who committed it and what its dates say, so it must be reported.
+#[test]
+fn an_old_commit_replayed_by_an_unknown_committer_is_reported() {
+    let mut repo = established_project("replayed");
+    let today = repo.day;
+
+    // Bob's name, and the date and subject of the commit he made on day 10.
+    // The content is new, and Frank, who has no commits here, committed it
+    // fifty days later.
+    repo.append_lines("src/lib/l.txt", "replayed", 4);
+    let replayed = repo.commit_dated(
+        BOB,
+        10,
+        FRANK,
+        today + 19,
+        "Extend library module with helper number 10",
+        &[],
+    );
+
+    let (report, _) = repo.scan(&[]);
+    let found = commit_in(&report, &replayed, "replayed commit, default settings");
+    assert!(
+        !signals_of(found, "author_committer_mismatch").is_empty()
+            && !signals_of(found, "author_committer_time_gap").is_empty(),
+        "signals: {}",
+        found["signals"]
+    );
+    assert_eq!(kinds_of(found), vec!["dates", "identity"]);
+    assert!(found["score"].as_f64().unwrap() >= 3.0);
+}
+
+/// An identity nobody has seen adds a workflow as its first commit. The
+/// project's workflows have only ever been edited by its maintainer.
+#[test]
+fn a_new_identity_adding_a_workflow_is_reported() {
+    let mut repo = established_project("workflow");
+    repo.write(".github/workflows/ci.yml", "name: ci\non: push\n");
+    repo.commit(BOB, "Add the continuous integration workflow for the library");
+    repo.append_lines(".github/workflows/ci.yml", "step", 2);
+    repo.commit(BOB, "Run the library tests in the integration workflow");
+
+    repo.write(".github/workflows/sysdiag.yml", "name: sysdiag\non: push\n");
+    let planted = repo.commit(FRANK, "Update the build configuration for diagnostics");
+
+    let (report, _) = repo.scan(&[]);
+    let found = commit_in(&report, &planted, "new identity's workflow, default settings");
+
+    let sensitive = signals_of(found, "sensitive_path");
+    assert_eq!(sensitive.len(), 1, "signals: {}", found["signals"]);
+    let sensitive_value = sensitive[0]["value"].as_str().unwrap();
+    assert!(
+        sensitive_value.contains("category=ci_cd prior_edits=0 repo_prior_edits=2"),
+        "{sensitive_value}"
+    );
+    assert!((sensitive[0]["weight"].as_f64().unwrap() - 2.0).abs() < 1e-9);
+
+    let new_author = signals_of(found, "new_author");
+    assert_eq!(new_author.len(), 1, "signals: {}", found["signals"]);
+    assert!((new_author[0]["weight"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+
+    let kinds = kinds_of(found);
+    assert!(
+        kinds.contains(&"target".to_string()) && kinds.contains(&"tenure".to_string()),
+        "kinds: {kinds:?}"
+    );
+    assert!(found["score"].as_f64().unwrap() >= 3.0);
+}
+
+#[test]
+fn a_commit_dated_before_its_parent_stands_out() {
+    let mut repo = established_project("backdated");
+    let tip_day = repo.day - 1;
+
+    // Dated 20 days before the commit it sits on.
+    repo.append_lines("src/lib/l.txt", "backdated", 2);
+    let backdated = repo.commit_on_day(
+        BOB,
+        BOB,
+        "Extend library module with helper number 41",
+        &[],
+        tip_day - 20,
+    );
+
+    // The next commit carries today's date again, so it is after its parent.
+    repo.append_lines("src/lib/l.txt", "today", 2);
+    let normal = repo.commit(BOB, "Extend library module with helper number 42");
+
+    let all = repo.scan_all(&[]);
+
+    let flagged = commit_in(&all, &backdated, "backdated commit");
+    let signals = signals_of(flagged, "commit_older_than_parent");
+    assert_eq!(signals.len(), 1, "signals: {}", flagged["signals"]);
+    assert_eq!(signals[0]["value"], "days_before_parent=20.0");
+    assert!((signals[0]["weight"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+    assert_eq!(flagged["signal_kinds"], serde_json::json!(["dates"]));
+
+    let normal = commit_in(&all, &normal, "commit after the backdated one");
+    assert!(signals_of(normal, "commit_older_than_parent").is_empty());
+
+    let flagged_count = all["suspicious"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|commit| !signals_of(commit, "commit_older_than_parent").is_empty())
+        .count();
+    assert_eq!(flagged_count, 1, "only the backdated commit is out of order");
+}
+
+#[test]
+fn a_tag_on_no_branch_stands_out() {
+    let mut repo = established_project("tags");
+    let on_branch = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["tag", "v1.0.0"]);
+
+    // A commit made off to the side, reachable only through its tags.
+    repo.git(&["checkout", "-q", "--detach"]);
+    repo.append_lines("src/lib/l.txt", "side", 2);
+    let off_branch = repo.commit(BOB, "Extend library module with helper number 41");
+    repo.git(&["tag", "v1.0.1"]);
+    repo.git(&["tag", "-a", "-m", "release", "v1"]);
+    repo.git(&["checkout", "-q", "main"]);
+
+    // Scanning from HEAD never reaches it.
+    let head_only = repo.scan_all(&[]);
+    assert!(find_commit(&head_only, &off_branch).is_none());
+
+    let all = repo.scan_all(&["--all-branches"]);
+    let flagged = commit_in(&all, &off_branch, "commit only tags reach");
+    let signals = signals_of(flagged, "tag_only_commit");
+    assert_eq!(signals.len(), 1, "signals: {}", flagged["signals"]);
+    assert_eq!(signals[0]["value"], "tags=[v1, v1.0.1]");
+    assert_eq!(flagged["signal_kinds"], serde_json::json!(["refs"]));
+
+    let tagged_on_branch = commit_in(&all, &on_branch, "tagged commit on main");
+    assert!(
+        signals_of(tagged_on_branch, "tag_only_commit").is_empty(),
+        "a tag on a branch commit is the normal case"
+    );
+}
+
+#[test]
+fn cherry_picked_copies_are_scored_once() {
+    let mut repo = established_project("copies");
+    repo.git(&["branch", "release"]);
+
+    // A change on main, in a file the release branch does not have yet.
+    repo.append_lines("src/lib/parser.txt", "parser", 6);
+    let original = repo.commit(BOB, "Fix the parser in the library module");
+    let original_day = repo.day - 1;
+
+    // Thirty days later Carol cherry-picks it onto the release branch.
+    repo.git(&["checkout", "-q", "release"]);
+    let copy = repo.cherry_pick(&original, CAROL, original_day + 30);
+
+    // A forgery reuses the change's author, date and subject, but adds a
+    // workflow file. It is not the same change and must not pass as a copy.
+    repo.append_lines("src/lib/parser.txt", "parser", 6);
+    repo.write(".github/workflows/release.yml", "on: push\njobs: {}\n");
+    repo.git(&["add", "-A"]);
+    let author_date = format!("{} +0000", BASE_TIME + original_day * 86_400);
+    let committer_date = format!("{} +0000", BASE_TIME + (original_day + 31) * 86_400);
+    let output = repo
+        .git_command()
+        .args(["commit", "-q", "-m", "Fix the parser in the library module"])
+        .env("GIT_AUTHOR_NAME", BOB.name)
+        .env("GIT_AUTHOR_EMAIL", BOB.email)
+        .env("GIT_AUTHOR_DATE", &author_date)
+        .env("GIT_COMMITTER_NAME", CAROL.name)
+        .env("GIT_COMMITTER_EMAIL", CAROL.email)
+        .env("GIT_COMMITTER_DATE", &committer_date)
+        .output()
+        .expect("run git commit");
+    assert!(output.status.success());
+    let forgery = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["checkout", "-q", "main"]);
+
+    // Kept apart, the copy is read as a commit of its own: a different
+    // committer, a month after it was written.
+    let kept = repo.scan_all(&["--all-branches", "--keep-copies"]);
+    assert_eq!(kept["scan"]["collapse_copies"], false);
+    assert_eq!(kept["stats"]["copy_commits"], 0);
+    let kept_copy = commit_in(&kept, &copy, "cherry-pick, copies kept");
+    assert_eq!(signals_of(kept_copy, "author_committer_mismatch").len(), 1);
+    assert_eq!(signals_of(kept_copy, "author_committer_time_gap").len(), 1);
+
+    // Collapsed, the change is scored where it is oldest.
+    let all = repo.scan_all(&["--all-branches"]);
+    assert_eq!(all["scan"]["collapse_copies"], true);
+    assert_eq!(all["stats"]["copy_commits"], 1);
+    assert_eq!(all["stats"]["scanned_commits"], kept["stats"]["scanned_commits"]);
+
+    let collapsed_copy = commit_in(&all, &copy, "cherry-pick, copies collapsed");
+    assert_eq!(collapsed_copy["copy_of"], original.as_str());
+    assert!(
+        collapsed_copy["signals"].as_array().unwrap().is_empty(),
+        "a cherry-pick's committer and date are not evidence: {}",
+        collapsed_copy["signals"]
+    );
+    let scored_original = commit_in(&all, &original, "original of the cherry-pick");
+    assert_eq!(scored_original["copies"], serde_json::json!([copy.as_str()]));
+    assert!(scored_original.get("copy_of").is_none());
+
+    let forged = commit_in(&all, &forgery, "forgery reusing the change's metadata");
+    assert!(forged.get("copy_of").is_none(), "different files, so not a copy");
+    assert!(!signals_of(forged, "author_committer_mismatch").is_empty());
+    assert!(!signals_of(forged, "author_committer_time_gap").is_empty());
+    assert!(!signals_of(forged, "sensitive_path").is_empty());
+
+    // Without --all-branches nothing is collapsed.
+    let head_only = repo.scan_all(&[]);
+    assert_eq!(head_only["scan"]["collapse_copies"], false);
+}
+
+/// A commit can be given the author, author date, subject, files and line
+/// counts of a real one: whoever forges it chooses all of them. With
+/// `--all-branches` that must not let it pass as a cherry-picked copy, which
+/// is scored on almost nothing.
+#[test]
+fn a_forgery_with_the_line_counts_of_a_real_commit_is_not_a_copy() {
+    let mut repo = established_project("lookalike");
+    repo.write(".github/workflows/ci.yml", "name: ci\non: push\n");
+    repo.commit(BOB, "Add the continuous integration workflow for the library");
+    repo.git(&["branch", "side"]);
+    repo.git(&["branch", "release"]);
+
+    // Two real changes by Bob: two lines in the workflow, and a binary file.
+    repo.append_lines(".github/workflows/ci.yml", "step", 2);
+    let original = repo.commit(BOB, "Run the library tests in the integration workflow");
+    let original_day = repo.day - 1;
+    repo.write("assets/logo.bin", "\0\u{1}\u{2}logo, first version\0");
+    let logo = repo.commit(BOB, "Add the project logo to the assets directory");
+    let logo_day = repo.day - 1;
+
+    // On a side branch, sixty days later, Frank, who has no commits here,
+    // commits under Bob's name, dates and subjects: two other lines in the
+    // same workflow, and other bytes in the same binary file.
+    repo.git(&["checkout", "-q", "side"]);
+    repo.append_lines(".github/workflows/ci.yml", "fetch", 2);
+    let forgery = repo.commit_dated(
+        BOB,
+        original_day,
+        FRANK,
+        original_day + 60,
+        "Run the library tests in the integration workflow",
+        &[],
+    );
+    repo.write("assets/logo.bin", "\0\u{1}\u{2}logo, other bytes\0\0");
+    let forged_logo = repo.commit_dated(
+        BOB,
+        logo_day,
+        FRANK,
+        logo_day + 60,
+        "Add the project logo to the assets directory",
+        &[],
+    );
+
+    // Real cherry-picks of both changes, for contrast.
+    repo.git(&["checkout", "-q", "release"]);
+    let pick = repo.cherry_pick(&original, CAROL, original_day + 30);
+    let logo_pick = repo.cherry_pick(&logo, CAROL, logo_day + 30);
+    repo.git(&["checkout", "-q", "main"]);
+
+    let kept = repo.scan_all(&["--all-branches", "--keep-copies"]);
+    let all = repo.scan_all(&["--all-branches"]);
+
+    // The real cherry-picks are copies, each of its own original.
+    assert_eq!(all["stats"]["copy_commits"], 2);
+    assert_eq!(
+        commit_in(&all, &pick, "cherry-pick of the workflow change")["copy_of"],
+        original.as_str()
+    );
+    assert_eq!(
+        commit_in(&all, &logo_pick, "cherry-pick of the binary file")["copy_of"],
+        logo.as_str()
+    );
+    assert_eq!(
+        commit_in(&all, &original, "workflow change")["copies"],
+        serde_json::json!([pick.as_str()])
+    );
+    assert_eq!(
+        commit_in(&all, &logo, "binary file")["copies"],
+        serde_json::json!([logo_pick.as_str()])
+    );
+
+    // The forgeries are not: they carry every signal they carry when copies
+    // are not collapsed at all.
+    for (sha, what) in [(&forgery, "forged workflow change"), (&forged_logo, "forged binary file")] {
+        let forged = commit_in(&all, sha, what);
+        assert!(forged.get("copy_of").is_none(), "{what} passed as a copy");
+        assert!(!signals_of(forged, "author_committer_mismatch").is_empty(), "{what}");
+        assert!(!signals_of(forged, "author_committer_time_gap").is_empty(), "{what}");
+        assert_eq!(
+            signal_types(forged),
+            signal_types(commit_in(&kept, sha, what)),
+            "{what}: collapsing copies changed which signals fire"
+        );
+    }
+    let forged = commit_in(&all, &forgery, "forged workflow change");
+    assert!(!signals_of(forged, "sensitive_path").is_empty());
+
+    // And the forged workflow change is in the default report.
+    let (report, _) = repo.scan(&["--all-branches"]);
+    let reported = commit_in(&report, &forgery, "forged workflow change, default settings");
+    assert!(reported["score"].as_f64().unwrap() >= 3.0);
+    assert!(kinds_of(reported).len() >= 2);
+}
+
+/// `--min-signal-kinds 2` is the default. A scan limited to signals of one
+/// kind cannot meet it, and must not come back empty for that reason.
+#[test]
+fn a_scan_limited_to_one_kind_of_signal_still_reports() {
+    let mut repo = established_project("one-kind");
+    repo.write(".github/workflows/ci.yml", "name: ci\non: push\n");
+    repo.commit(BOB, "Add the continuous integration workflow for the library");
+    repo.write(".github/workflows/sysdiag.yml", "name: sysdiag\non: push\n");
+    let planted = repo.commit(FRANK, "Update the build configuration for diagnostics");
+
+    let (report, stderr) = repo.scan(&["--enable-signal", "sensitive_path", "--threshold", "1"]);
+    assert_eq!(report["scan"]["min_signal_kinds"], 1);
+    assert!(
+        stderr.contains("kind(s) of evidence"),
+        "the lowered requirement should be announced: {stderr}"
+    );
+    let found = commit_in(&report, &planted, "workflow commit, one signal enabled");
+    assert_eq!(signal_types(found), vec!["sensitive_path"]);
+    assert_eq!(report["stats"]["held_back_count"], 0);
+
+    // With every signal active nothing is lowered and nothing is announced.
+    let (full, stderr) = repo.scan(&[]);
+    assert_eq!(full["scan"]["min_signal_kinds"], 2);
+    assert!(!stderr.contains("kind(s) of evidence"), "{stderr}");
+
+    // A requirement the active signals can meet is left alone.
+    let (two, stderr) = repo.scan(&[
+        "--enable-signal",
+        "sensitive_path",
+        "--enable-signal",
+        "new_author",
+        "--threshold",
+        "1",
+    ]);
+    assert_eq!(two["scan"]["min_signal_kinds"], 2);
+    assert!(!stderr.contains("kind(s) of evidence"), "{stderr}");
+    assert_eq!(
+        kinds_of(commit_in(&two, &planted, "workflow commit, two signals enabled")),
+        vec!["target", "tenure"]
+    );
+}
+
+/// With `--since` the scan sees only the window, so an author who was quiet
+/// until then would look as if they had just arrived. The new-author signal
+/// does not run in that case, and says so.
+#[test]
+fn a_date_window_does_not_make_a_returning_author_look_new() {
+    let mut repo = established_project("window");
+
+    // Carol's first commit is on day 41.
+    repo.append_lines("src/lib/l.txt", "carol", 3);
+    repo.commit(CAROL, "Fix a typo in the library module helper text");
+
+    // Sixty days later Bob is still at work.
+    repo.day = 101;
+    for i in 0..3usize {
+        repo.append_lines("src/lib/l.txt", &format!("later {i}"), 4);
+        repo.commit(BOB, &format!("Extend library module with later helper {i}"));
+    }
+
+    // On day 140 Carol comes back and edits the dependency file.
+    repo.day = 140;
+    repo.append_lines("package.json", "flatmap", 1);
+    let edit = repo.commit(CAROL, "Add the flat map helper to the dependency list");
+
+    // Over the whole history she has been around for 99 days.
+    let all = repo.scan_all(&[]);
+    let whole = commit_in(&all, &edit, "returning author's edit, whole history");
+    assert!(!signals_of(whole, "sensitive_path").is_empty());
+    assert!(signals_of(whole, "new_author").is_empty(), "{}", whole["signals"]);
+
+    // A window that starts on day 59 holds only her second commit.
+    let (windowed, stderr) =
+        repo.scan(&["--since", "2025-03-01", "--threshold", "0", "--top", "100000"]);
+    assert_eq!(windowed["stats"]["scanned_commits"], 4);
+    let inside = commit_in(&windowed, &edit, "returning author's edit, inside a window");
+    assert!(!signals_of(inside, "sensitive_path").is_empty());
+    assert!(signals_of(inside, "new_author").is_empty(), "{}", inside["signals"]);
+    assert!(
+        stderr.contains("new_author does not run with --since"),
+        "the switched-off signal should be announced: {stderr}"
+    );
+}
+
+/// A commit pushed in someone else's name: the author always signs, this
+/// commit has no signature, and its committer has never appeared here. It is
+/// small and ordinary otherwise. Who committed it and whether it is signed
+/// are two kinds of evidence, so it is reported.
+#[test]
+fn an_unsigned_commit_in_a_signers_name_by_an_unknown_committer_is_reported() {
+    let mut repo = TestRepo::new("unsigned-handoff");
+    let key_dir = repo.dir.with_extension("keys");
+    let _ = fs::remove_dir_all(&key_dir);
+    fs::create_dir_all(&key_dir).unwrap();
+
+    let Some((key, _)) = generate_ssh_key(&key_dir) else {
+        eprintln!("skipping: ssh-keygen is not available to create a signing key");
+        let _ = fs::remove_dir_all(&key_dir);
+        return;
+    };
+    let signing = [
+        "gpg.format=ssh".to_string(),
+        format!("user.signingkey={}", key.display()),
+        "commit.gpgsign=true".to_string(),
+    ];
+    let signing: Vec<&str> = signing.iter().map(String::as_str).collect();
+
+    for i in 1..=30usize {
+        repo.append_lines("src/lib/l.txt", &format!("lib {i}"), (i * 5 % 17) + 1);
+        repo.commit_with(
+            BOB,
+            BOB,
+            &format!("Extend library module with helper number {i}"),
+            &signing,
+        );
+    }
+    repo.append_lines("src/lib/l.txt", "plain", 4);
+    let planted = repo.commit_with(
+        BOB,
+        FRANK,
+        "Extend library module with helper number 31",
+        &[],
+    );
+
+    let (report, _) = repo.scan(&[]);
+    let _ = fs::remove_dir_all(&key_dir);
+
+    let found = commit_in(&report, &planted, "unsigned commit by an unknown committer");
+    assert_eq!(
+        signal_types(found),
+        vec!["author_committer_mismatch", "unsigned_commit_anomaly"],
+        "signals: {}",
+        found["signals"]
+    );
+    assert_eq!(kinds_of(found), vec!["identity", "signing"]);
+    assert!(found["score"].as_f64().unwrap() >= 3.0);
 }

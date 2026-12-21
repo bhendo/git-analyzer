@@ -32,6 +32,18 @@ Everything the report holds about one commit:
 jq --arg sha ABCDEF1234 '.suspicious[] | select(.sha|startswith($sha))' all.json
 ```
 
+Commits that reached the threshold on one kind of evidence and were held back from the ranked report (highest first):
+
+```bash
+jq -r '[.suspicious[] | select(.score >= 3 and (.signal_kinds|length) == 1)] | sort_by(-.score) | .[] | [(.score*100|round/100), .sha[0:10], .ts, .author.email, .signal_kinds[0], ([.signals[].signal_type]|unique|join(","))] | @tsv' all.json
+```
+
+Copies of one change across branches (the original, then each copy with its committer and commit date):
+
+```bash
+jq -r --arg sha ABCDEF1234 '(.suspicious[] | select(.sha|startswith($sha))) as $o | $o, (.suspicious[] | select(.copy_of == $o.sha)) | [.sha[0:10], .committer_ts, .committer.email, (.copy_of // "original")[0:10]] | @tsv' all.json
+```
+
 All commits carrying one signal type:
 
 ```bash

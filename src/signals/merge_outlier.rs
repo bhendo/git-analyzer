@@ -4,7 +4,7 @@ use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
 use super::size_outlier::MIN_SIZE_ZSCORE;
-use super::{CommitContext, SignalDetector, SizeMetrics};
+use super::{CommitContext, SignalDetector, SignalKind, SizeMetrics};
 
 pub const MERGE_SIZE_WEIGHT_BONUS: f64 = 0.5; // Bonus weight for size outliers in merge commits
 
@@ -19,6 +19,10 @@ impl SignalDetector for MergeSizeOutlierDetector {
 
     fn description(&self) -> &'static str {
         "Detect merge commits with unusual size characteristics"
+    }
+
+    fn kind(&self) -> SignalKind {
+        SignalKind::Size
     }
 
     fn detect(&self, ctx: &CommitContext, baseline: &ActorBaseline) -> Vec<Signal> {
