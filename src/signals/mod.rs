@@ -13,6 +13,7 @@ mod ownership;
 mod sensitive_path;
 mod size_outlier;
 mod time_gap;
+mod unsigned;
 
 #[cfg(test)]
 pub(crate) mod test_helpers;
@@ -35,6 +36,7 @@ pub use ownership::FileOwnershipAnomalyDetector;
 pub use sensitive_path::SensitivePathDetector;
 pub use size_outlier::SizeOutlierDetector;
 pub use time_gap::AuthorCommitterTimeGapDetector;
+pub use unsigned::UnsignedCommitAnomalyDetector;
 
 // Re-export constants for external use and documentation
 // OWNERSHIP_DIR_DEPTH is used by scanner.rs
@@ -215,6 +217,7 @@ pub fn default_detectors() -> Vec<Box<dyn SignalDetector>> {
         Box::new(BinaryHeavyDetector),
         Box::new(MergeSizeOutlierDetector),
         Box::new(MessageAnomalyDetector),
+        Box::new(UnsignedCommitAnomalyDetector),
     ]
 }
 
@@ -319,7 +322,7 @@ mod tests {
     fn registry_lists_all_detectors() {
         let registry = DetectorRegistry::new();
         let list = registry.list();
-        assert_eq!(list.len(), 10, "Should have 10 detectors");
+        assert_eq!(list.len(), 11, "Should have 11 detectors");
 
         // Verify all expected detector names are present
         let names: Vec<&str> = list.iter().map(|(name, _)| *name).collect();
@@ -333,6 +336,7 @@ mod tests {
         assert!(names.contains(&"binary_heavy"));
         assert!(names.contains(&"merge_size_outlier"));
         assert!(names.contains(&"message_anomaly"));
+        assert!(names.contains(&"unsigned_commit_anomaly"));
     }
 
     #[test]
@@ -341,7 +345,7 @@ mod tests {
         let disabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
         let detectors = registry.filtered(&[], &disabled);
 
-        assert_eq!(detectors.len(), 8, "Should have 8 detectors after disabling 2");
+        assert_eq!(detectors.len(), 9, "Should have 9 detectors after disabling 2");
 
         let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
         assert!(!names.contains(&"size_outlier"));
@@ -391,6 +395,6 @@ mod tests {
     fn registry_empty_filters_returns_all() {
         let registry = DetectorRegistry::new();
         let detectors = registry.filtered(&[], &[]);
-        assert_eq!(detectors.len(), 10, "Should return all detectors with empty filters");
+        assert_eq!(detectors.len(), 11, "Should return all detectors with empty filters");
     }
 }

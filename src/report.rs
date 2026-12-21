@@ -1,6 +1,8 @@
 use serde::Serialize;
 use std::collections::HashMap;
 
+use crate::signature::SignatureInfo;
+
 #[derive(Serialize)]
 pub struct Report {
     pub schema_version: String,
@@ -26,6 +28,8 @@ pub struct ScanConfig {
     pub actor_top_commits: usize,
     pub actor_ranking: String,
     pub all_branches: bool,
+    /// Whether merge commits were scanned for what they themselves introduced.
+    pub merge_diff: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub enabled_signals: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -38,6 +42,11 @@ pub struct ScanStats {
     pub suspicious_count: u64,
     pub actor_count: u64,
     pub suspicious_actor_count: u64,
+    /// Commits carrying a signature of any kind. Not verified.
+    pub signed_commits: u64,
+    /// Diff-stat rows git printed that could not be parsed and were skipped.
+    /// Expected to be 0; anything else means some file changes were not seen.
+    pub unparsed_numstat_lines: u64,
 }
 
 #[derive(Serialize)]
@@ -45,7 +54,12 @@ pub struct SuspiciousCommit {
     pub sha: String,
     pub author: Identity,
     pub committer: Identity,
+    /// Author timestamp, with the UTC offset the commit recorded.
     pub ts: String,
+    /// Committer timestamp, with the UTC offset the commit recorded.
+    pub committer_ts: String,
+    /// Signature presence, type and claimed key. Not verified.
+    pub signature: SignatureInfo,
     pub score: f64,
     pub signals: Vec<Signal>,
     pub summary: CommitSummary,

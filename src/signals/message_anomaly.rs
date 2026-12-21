@@ -148,13 +148,19 @@ fn check_length_deviation(msg_len: usize, message: &str, baseline: &ActorBaselin
     })
 }
 
-/// Truncate message to specified length for display.
+/// Truncate message to at most `max_len` bytes for display.
+///
+/// The cut backs up to a character boundary, so a multibyte character that
+/// straddles the limit is dropped instead of splitting it.
 fn truncate_message(message: &str, max_len: usize) -> String {
     if message.len() <= max_len {
-        message.to_string()
-    } else {
-        format!("{}...", &message[..max_len])
+        return message.to_string();
     }
+    let mut end = max_len;
+    while end > 0 && !message.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &message[..end])
 }
 
 #[cfg(test)]
@@ -198,6 +204,7 @@ mod tests {
             files: file_stats,
             additions,
             deletions,
+            ..Default::default()
         }
     }
 
@@ -424,6 +431,21 @@ mod tests {
         let signals2 = detector.detect(&ctx2, &baseline);
         assert_eq!(signals2.len(), 1);
         assert!(signals2[0].value.contains("type=fixup_squash"));
+    }
+
+    #[test]
+    fn truncate_message_respects_char_boundaries() {
+        // 'ト' occupies bytes 28..31, so a cut at byte 30 would split it.
+        let message = "fixup! 日本語のコミットメッセージです";
+        assert!(!message.is_char_boundary(30));
+        let truncated = truncate_message(message, 30);
+        assert_eq!(truncated, "fixup! 日本語のコミッ...");
+
+        // Every cut point must be safe, whatever the text.
+        let mixed = "aé日🙂".repeat(8);
+        for limit in 0..mixed.len() + 2 {
+            let _ = truncate_message(&mixed, limit);
+        }
     }
 
     #[test]

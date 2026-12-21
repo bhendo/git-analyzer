@@ -12,7 +12,7 @@ The most relevant academic work is **Anomalicious** (Microsoft Research, ICSE 20
 2. **Sensitive files** - ✅ Implemented as `sensitive_path`
 3. **File history/ownership** - ✅ Implemented as `file_ownership_anomaly`
 4. **Pull request context** - Out of scope (git-only tool)
-5. **Contributor trust** - ✅ Implemented as `first_time_large_change` and `author_committer_mismatch`
+5. **Contributor trust** - ✅ Implemented as `first_time_large_change`, `author_committer_mismatch` and `unsigned_commit_anomaly`
 
 **Results**: Anomalicious identified 53.33% of malicious commits while flagging <1% of commits in most repos.
 
@@ -32,13 +32,17 @@ The tj-actions attack (2025) and GhostAction campaign demonstrate these patterns
 NSF research found:
 - 85.9% of projects vulnerable to contribution workflow abuse
 - 95.4% of users never sign commits (GPG signature detection has limited value)
+  - Note (2026-12-18): `unsigned_commit_anomaly` is built around this. It only fires for identities that do sign (≥80% of ≥5 commits) and stays silent for everyone else, so it adds no noise in repos where nobody signs and has no coverage there either
 - 573,043 email addresses could be claimed to hijack historic contributions
 
-This validates our focus on `author_committer_mismatch` and contributor trust signals.
+This validates our focus on `author_committer_mismatch` and contributor trust signals. Since 2026-12-18 every reported commit also carries its signature type and claimed key (unverified), so an analyst can compare keys across an identity's commits.
 
 ### Signal Priority Assessment
 
 Based on research:
+
+- Status note (2026-12-18): `file_ownership_anomaly` and `merge_size_outlier` were marked implemented below but never fired in real scans until the fixes logged in `bugs.md` on that date
+- No ground-truth evaluation exists yet: detection rate against known-bad commits is unmeasured
 
 | Priority | Signal | Status | Research Support |
 |----------|--------|--------|------------------|
@@ -48,6 +52,7 @@ Based on research:
 | High | `binary_heavy` | ✅ Implemented | Payload hiding |
 | High | `merge_size_outlier` | ✅ Implemented | Malicious changes hidden in large merges |
 | Medium | `message_anomaly` | ✅ Implemented | Lower signal-to-noise; supporting signal |
+| Medium | `unsigned_commit_anomaly` | ✅ Implemented (2026-12-18) | Identity spoofing; only informative where identities sign |
 
 ### Research Sources
 
@@ -102,6 +107,9 @@ Beyond "critical," additional severity gradations provide minimal additional act
 
 ## Future Research Topics
 
+- Ground-truth evaluation against planted or known-malicious commits (detection rate vs flag rate)
+- Leave-one-out baselines, since each commit is currently part of its own baseline
+- Per-identity signals for timezone-offset change and signing-key change
 - Entropy-based detection for obfuscated code (expensive but potentially valuable)
 - Cross-repository attack correlation
 - Temporal patterns in coordinated attacks

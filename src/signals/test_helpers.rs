@@ -154,13 +154,18 @@ pub fn make_commit_with_emails(
         files: file_stats,
         additions,
         deletions,
+        ..Default::default()
     }
 }
 
 pub fn make_baseline_with_directories(n: u64, hour: usize, dirs: &[&str]) -> ActorBaseline {
+    // The listed directories were first touched by an earlier commit, so they
+    // are familiar to any commit under test.
     let mut baseline = make_baseline_with_commits(n, hour);
     for dir in dirs {
-        baseline.touched_directories.insert(dir.to_string());
+        baseline
+            .dir_first_touch
+            .insert(dir.to_string(), "earlier-commit".to_string());
     }
     baseline
 }
@@ -193,6 +198,7 @@ pub fn make_commit_with_paths(paths: &[&str], hour: usize) -> GitCommit {
         files: file_stats,
         additions,
         deletions,
+        ..Default::default()
     }
 }
 
@@ -218,6 +224,7 @@ pub fn make_commit_with_time_gap(author_time: &str, committer_time: &str) -> Git
         }],
         additions: 10,
         deletions: 5,
+        ..Default::default()
     }
 }
 
@@ -262,6 +269,7 @@ pub fn make_commit_with_binary_files(text_files: usize, binary_files: usize) -> 
         files: file_stats,
         additions,
         deletions,
+        ..Default::default()
     }
 }
 
@@ -290,5 +298,6 @@ pub fn make_merge_commit(
         files: file_stats,
         additions,
         deletions,
+        ..Default::default()
     }
 }

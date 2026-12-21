@@ -52,6 +52,15 @@ Each actor profile includes:
 | `--actor-top-commits` | 5 | Number of top suspicious commits per actor profile |
 | `--actor-ranking` | `total_score` | Ranking metric: `total_score` or `max_commit_score` |
 
+## Scan-Wide Flags That Change Signals
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--no-merge-diff` | off | Do not compute what each merge commit itself introduced. Merges then show no files and `merge_size_outlier` cannot fire |
+| `--enable-signal <NAME>` | - | Run only the named signals (repeatable) |
+| `--disable-signal <NAME>` | - | Skip the named signals (repeatable) |
+| `--list-signals` | - | Print the available signals and exit |
+
 ## Implemented Signals
 
 ### size_outlier
@@ -59,9 +68,13 @@ Each actor profile includes:
 Detects commits where size metrics are statistical outliers for the actor.
 
 - **Metrics checked**: additions, deletions, files_changed
-- **Trigger**: Value > 2 z-scores above actor's mean (per metric)
-- **Weight**: The z-score value itself
-- **Notes**: Package manager lockfiles are excluded from size calculations (see ADR-005)
+- **Trigger**: Any metric ≥ 2 z-scores above actor's mean
+- **Weight**: `min(largest z-score, 3.0)`. One signal per commit, however many metrics are outliers (ADR-008)
+- **Value**: Lists every outlier metric with its raw z-score, e.g. `additions=2597 z=5.40, files_changed=14 z=2.39`
+- **Notes**:
+  - Package manager lockfiles are excluded from size calculations (see ADR-005)
+  - Merge commits are skipped; `merge_size_outlier` covers them, so a merge is not counted twice
+  - Size alone tops out at 3.0, which equals the default `--threshold`. Use `--threshold 3.5` to require a second signal
 - **Research**: Core factor in Anomalicious (ICSE 2021) - "outlier change properties"
 
 ### off_hours
@@ -75,7 +88,10 @@ Unlike fixed "office hours" detection, this signal adapts to each contributor's 
 - **Requirements**: Actor must have ≥20 commits for signal to fire (ensures statistical significance)
 - **Weight**: 1.0 standard, 1.5 if hour ratio ≤2% (very unusual time)
 - **Example**: If a developer has 100 commits with 95 between 9am-6pm UTC, a 3am commit (1% ratio) triggers the signal with weight 1.5
-- **Notes**: Uses UTC hour from author_time
+- **Notes**:
+  - Uses the UTC hour of author_time, converted from whatever offset the commit recorded
+  - Why UTC: the offset comes from the machine that made the commit, so the local hour says nothing about when it happened. Someone committing as this actor from another timezone, at their own normal hours, lands on unusual UTC hours
+  - Side effect: an actor who travels or crosses a daylight-saving change shifts by an hour or more
 - **Research**: Behavioral baseline deviation; used in enterprise GitHub anomaly detection
 
 ### author_committer_mismatch
@@ -88,7 +104,7 @@ Detects commits where author and committer identities differ after alias normali
   - +1.0 if author has ≤1 commits (potential impersonation target)
   - +0.5 if committer has 0 commits (unknown committer)
 - **CLI flags**: `--ci-allowlist` to specify additional bot emails to filter
-- **Notes**: Default CI allowlist includes common bots (GitHub Actions, GitLab CI, etc.)
+- **Notes**: The default CI allowlist is four exact emails (`src/allowlist.rs`): `noreply@github.com`, `github-actions[bot]@users.noreply.github.com`, `dependabot[bot]@users.noreply.github.com`, `renovate[bot]@renovatebot.com`. Matching is exact and case-insensitive, so ID-prefixed noreply addresses (`12345+name[bot]@users.noreply.github.com`) are not covered unless added with `--ci-allowlist`
 - **Research**: Impersonation is a key attack vector; tj-actions attack used disguised commits
 
 ### first_time_large_change
@@ -121,17 +137,21 @@ Detects commits that modify security-sensitive files or directories.
 
 ### file_ownership_anomaly
 
-Detects when a contributor modifies files in directories they have never touched before.
+Detects when a contributor modifies files in directories they had never touched before that commit.
 
 - **Trigger**: >50% of files in a commit are in unfamiliar directories (at depth 2, e.g., `src/auth/`)
-- **Requirements**: Actor must have ≥5 commits for signal to fire (establishes meaningful baseline)
+- **What "unfamiliar" means**: the scored commit is the actor's first commit in that directory. The baseline stores, per actor, each directory and the SHA of the actor's earliest commit touching it. A directory is unfamiliar only in that one commit
+- **Requirements**: Actor must have ≥5 commits **before** this one. The count is of earlier commits, not the actor's final total, so a prolific actor's first commits do not fire
 - **Weight**:
   - Base: 1.0
-  - +1.0 if actor is within first-commit window (new contributor bonus)
   - +0.5 if unfamiliar files include sensitive paths
   - +0.5 if unfamiliar ratio > 80%
-  - Final range: 1.0 to 3.0
-- **Notes**: Root-level files are excluded from tracking; directories tracked at depth 2 (e.g., `src/auth`, `.github/workflows`)
+  - Final range: 1.0 to 2.0
+- **Notes**:
+  - Root-level files are excluded from tracking; directories tracked at depth 2 (e.g., `src/auth`, `.github/workflows`)
+  - Renamed files are tracked at their destination path (git's `{old => new}` notation is resolved)
+  - "Earliest" follows `git log` order (newest first), the same ordering the first-commit window uses
+  - There is no new-contributor bonus: it could not be reached once prior history is required. New contributors are covered by `first_time_large_change`
 - **Research**: Core Anomalicious factor ("file history" / "proportion of ownership"); low-privilege contributor suddenly touching auth code is suspicious
 
 ### author_committer_time_gap
@@ -162,12 +182,16 @@ Detects commits with a high ratio of binary files.
 
 Detects merge commits with unusual size characteristics.
 
-- **Trigger**: Commit is a merge (>1 parent) AND any size metric (additions, deletions, files_changed) is >2 z-scores above actor's mean
+- **Trigger**: Commit is a merge (>1 parent) AND any size metric (additions, deletions, files_changed) is ≥2 z-scores above actor's mean
+- **What is measured**: merges are read with `git log --diff-merges=remerge`, so a merge shows only what the merge commit itself introduced (conflict resolutions, content added during the merge). The merged branch's own commits are scored separately and are not re-counted here
 - **Weight**:
   - Formula: `max_zscore + 0.5` (merge bonus)
   - Capped at 3.0
   - Uses the highest z-score among all triggered metrics
-- **Notes**: Includes parent count in signal output; supports octopus merges (3+ parents); malicious changes are often hidden in large merge commits that receive less scrutiny
+- **CLI flags**: `--no-merge-diff` turns merge diffs off. Merges then show no files (git's default), and this signal cannot fire
+- **Requirements**: git 2.36 or newer, and a repository git can write temporary objects into. Otherwise scan with `--no-merge-diff`
+- **Not covered**: merges with three or more parents. Git prints a notice in place of their diff, so they show no files and this signal cannot fire for them. The notice is not counted in `stats.unparsed_numstat_lines`
+- **Notes**: Includes parent count in signal output; a clean merge has no content of its own and is skipped; `size_outlier` does not fire on merges
 - **Research**: Large merge commits are frequently rubber-stamped during code review; attackers may slip malicious changes into merge commits knowing they'll receive less attention
 
 ### message_anomaly
@@ -185,6 +209,37 @@ Detects commits with unusual message patterns.
   - `type=generic_on_large` requires commit size z > 2 (any of additions/deletions/files_changed)
 - **Notes**: Message trimmed before length check; generic patterns matched case-insensitively on first word; message snippet truncated to 30 chars in output
 - **Research**: Lower signal-to-noise ratio but useful as supporting signal; attackers may use generic messages to avoid scrutiny
+
+### unsigned_commit_anomaly
+
+Detects unsigned commits from identities whose commits are normally signed (SIG-017).
+
+- **Trigger**: Commit has no signature AND at least one of:
+  - the author's commits are ≥80% signed (author has ≥5 commits)
+  - the committer's commits are ≥80% signed (committer has ≥5 commits)
+- **Weight**:
+  - Base: 1.0
+  - +0.5 if the author condition holds
+  - +0.5 if the committer condition holds
+  - Capped at 2.0 (so 1.5 for one condition, 2.0 for both)
+- **Why two rates**: a commit names two identities. The committer is the one who creates the signature, so the committer rate also covers hosting-service identities whose commits are always signed
+- **Differences from the original SIG-017 note**:
+  - No repo-wide trigger: it would flag every unsigned commit in a mostly-signed repo
+  - No CI allowlist exemption: a bot that never signs has a low rate and stays quiet, while an unsigned commit claiming an always-signing committer is exactly what should fire
+- **Notes**: Signature presence is read from the raw commit object and is **not verified**. Rates include the commit being scored. Silent for identities that never sign
+- **Research**: An attacker with a stolen or spoofed identity can set the email fields but cannot produce the victim's signature
+
+## Signature data
+
+Every reported commit carries a `signature` object, whether or not any signal fired.
+
+- **Fields**: `kind` is `none`, `ssh`, `pgp`, `x509` or `other`. `key` is the key the signature claims, or null
+  - SSH: the embedded public key as `<type> <base64>`, the form used in `authorized_keys`
+  - PGP: the 16-hex-digit issuer key ID
+  - X.509 and unrecognised signatures: null
+- **Unverified**: presence, type and claimed key only. A forged commit can embed any key. Use the data to group and compare commits, then verify the ones that matter with git
+- **How it is read**: one `git cat-file --batch` process runs beside `git log` and the `gpgsig` header is parsed (`src/signature.rs`). `%G?` is not used: without an allowed-signers file it reports SSH-signed commits as unsigned, and it runs gpg for every PGP-signed commit
+- **Also reported**: `committer_ts` on each commit and `stats.signed_commits` for the scan
 
 ## Planned Signals
 
@@ -214,16 +269,6 @@ Detects unusually high number of top-level directories changed.
 - **Trigger**: Z-score against per-actor baseline
 - **Data**: File paths already collected
 
-#### unsigned_commit_anomaly (SIG-017)
-
-Detects unsigned commits from actors who typically sign, or in repos where signing is the norm.
-
-- **Rationale**: Signed commits provide cryptographic identity proof. An attacker with stolen credentials can spoof email fields but cannot forge a signature.
-- **Trigger**: Actor who signs ≥80% of commits submits unsigned commit, or unsigned commit in repo where ≥70% are signed
-- **Weight**: 1.0 base, +0.5 if actor normally signs, +0.5 if repo norm is signed (cap at 2.0)
-- **Data**: Uses `%G?` format specifier (G=good, B=bad, U=untrusted, X=expired, Y=expired key, R=revoked, E=cannot check, N=none)
-- **Notes**: CI allowlist applies (bots often don't sign); different from blanket "gpg_signature_missing" - only triggers on anomalies against actor/repo norms
-
 ### Low Priority
 
 #### rename_copy_spike
@@ -243,7 +288,7 @@ These signals require expensive operations or external data:
 
 ## Implementation Details
 
-### Constants (src/signals.rs)
+### Constants (src/signals/, one file per detector)
 
 - `MIN_SIZE_ZSCORE`: 2.0 - Minimum z-score to trigger size-based signals
 - `MIN_FIRST_COMMIT_ZSCORE`: 2.0 - Minimum z-score for first-time large change
@@ -251,7 +296,7 @@ These signals require expensive operations or external data:
 - `MIN_COMMITS_FOR_HOUR_SIGNAL`: 20 - Minimum commits before off_hours can fire
 - `OWNERSHIP_DIR_DEPTH`: 2 - Directory depth for file ownership tracking
 - `UNFAMILIAR_THRESHOLD`: 0.5 - Minimum unfamiliar ratio to trigger file_ownership_anomaly
-- `MIN_COMMITS_FOR_OWNERSHIP`: 5 - Minimum commits before file_ownership_anomaly can fire
+- `MIN_COMMITS_FOR_OWNERSHIP`: 5 - Commits the actor must have made before the scored commit for file_ownership_anomaly to fire
 - `TIME_GAP_THRESHOLD_SECS`: 604,800 - Minimum gap (7 days) to trigger author_committer_time_gap
 - `BINARY_HEAVY_THRESHOLD`: 0.5 - Minimum binary file ratio (50%) to trigger binary_heavy
 - `MIN_FILES_FOR_BINARY_SIGNAL`: 2 - Minimum files in commit before binary_heavy can fire
@@ -260,6 +305,8 @@ These signals require expensive operations or external data:
 - `GENERIC_LARGE_COMMIT_ZSCORE`: 2.0 - Z-score threshold for considering a commit "large" (generic message check)
 - `MIN_MESSAGE_LENGTH_ZSCORE`: 2.0 - Z-score threshold for message length deviation
 - `MIN_COMMITS_FOR_LENGTH_SIGNAL`: 5 - Minimum commits before length_outlier can fire
+- `SIGNED_RATE_THRESHOLD`: 0.8 - Share of signed commits at or above which an identity "normally signs"
+- `MIN_COMMITS_FOR_SIGNING_SIGNAL`: 5 - Commits an identity needs before its signing rate is used
 
 ### Package Manager Lockfiles (Ignored for Size Signals)
 

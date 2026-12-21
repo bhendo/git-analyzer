@@ -1,5 +1,5 @@
-use chrono::{DateTime, Timelike};
-use std::collections::{HashMap, HashSet};
+use chrono::{DateTime, Timelike, Utc};
+use std::collections::HashMap;
 
 #[derive(Debug, Default, Clone)]
 pub struct Welford {
@@ -51,7 +51,11 @@ pub struct ActorBaseline {
     pub size: SizeStats,
     pub hourly_histogram: [u64; 24],
     pub sensitive_path_touches: u64,
-    pub touched_directories: HashSet<String>,
+    /// Directory -> SHA of this actor's earliest commit that touched it.
+    /// A directory is new to the actor only in that one commit.
+    pub dir_first_touch: HashMap<String, String>,
+    /// Commits authored by this actor that carry a signature (unverified).
+    pub signed_commits: u64,
     pub first_seen: Option<String>,
     pub last_seen: Option<String>,
     pub message_length: Welford,
@@ -72,10 +76,29 @@ impl ActorBaseline {
     }
 }
 
+/// How many commits an identity committed, and how many of those were signed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SigningCount {
+    pub signed: u64,
+    pub total: u64,
+}
+
+impl SigningCount {
+    pub fn rate(&self) -> f64 {
+        if self.total == 0 {
+            0.0
+        } else {
+            self.signed as f64 / self.total as f64
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct BaselineStats {
     actors: HashMap<String, ActorBaseline>,
     first_commit_changes: Welford,
+    /// Signing counts keyed by committer, since the committer is who signs.
+    committer_signing: HashMap<String, SigningCount>,
 }
 
 impl BaselineStats {
@@ -131,8 +154,11 @@ impl BaselineStats {
         baseline.sensitive_path_touches += 1;
     }
 
-    /// Track a directory that an actor has touched.
-    pub fn update_touched_directory(&mut self, actor: &str, dir: &str) {
+    /// Record that `sha` by `actor` touched `dir`.
+    ///
+    /// Commits arrive newest first, so each call overwrites the previous one
+    /// and the value left at the end is the actor's earliest commit in `dir`.
+    pub fn update_touched_directory(&mut self, actor: &str, dir: &str, sha: &str) {
         if dir.is_empty() {
             return;
         }
@@ -140,7 +166,46 @@ impl BaselineStats {
             .actors
             .entry(actor.to_string())
             .or_insert_with(ActorBaseline::default);
-        baseline.touched_directories.insert(dir.to_string());
+        match baseline.dir_first_touch.get_mut(dir) {
+            Some(existing) => {
+                if existing != sha {
+                    existing.clear();
+                    existing.push_str(sha);
+                }
+            }
+            None => {
+                baseline
+                    .dir_first_touch
+                    .insert(dir.to_string(), sha.to_string());
+            }
+        }
+    }
+
+    /// Record whether a commit was signed, for its author and its committer.
+    pub fn update_signing(&mut self, actor: &str, committer: &str, signed: bool) {
+        if signed {
+            let baseline = self
+                .actors
+                .entry(actor.to_string())
+                .or_insert_with(ActorBaseline::default);
+            baseline.signed_commits += 1;
+        }
+        let count = self
+            .committer_signing
+            .entry(committer.to_string())
+            .or_default();
+        count.total += 1;
+        if signed {
+            count.signed += 1;
+        }
+    }
+
+    /// Signing counts for commits committed by `committer`.
+    pub fn committer_signing(&self, committer: &str) -> SigningCount {
+        self.committer_signing
+            .get(committer)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Update first_seen and last_seen timestamps for an actor.
@@ -188,10 +253,16 @@ impl BaselineStats {
     }
 }
 
+/// Hour of day in UTC.
+///
+/// The offset in a commit timestamp comes from the machine that made the
+/// commit, so the local hour says nothing about when the commit happened.
+/// UTC keeps one clock for everyone: someone committing as this actor from
+/// another timezone, at their own normal hours, lands on unusual UTC hours.
 pub(crate) fn parse_hour(value: &str) -> Option<usize> {
     DateTime::parse_from_rfc3339(value)
         .ok()
-        .map(|dt| dt.hour() as usize)
+        .map(|dt| dt.with_timezone(&Utc).hour() as usize)
 }
 
 /// Parse ISO 8601 timestamp to Unix seconds.
@@ -221,8 +292,42 @@ mod tests {
     #[test]
     fn parse_hour_from_rfc3339() {
         assert_eq!(parse_hour("2024-07-03T18:20:11Z"), Some(18));
-        assert_eq!(parse_hour("2024-07-03T03:20:11-07:00"), Some(3));
+        // Converted to UTC, not the commit's local hour.
+        assert_eq!(parse_hour("2024-07-03T03:20:11-07:00"), Some(10));
+        assert_eq!(parse_hour("2024-07-03T23:30:00+05:30"), Some(18));
+        assert_eq!(parse_hour("2024-07-03T20:00:00-08:00"), Some(4));
         assert_eq!(parse_hour("nope"), None);
+    }
+
+    #[test]
+    fn first_touch_keeps_the_last_sha_seen() {
+        // Commits arrive newest first: c3, c2, c1.
+        let mut stats = BaselineStats::default();
+        stats.update_touched_directory("a@x", "src/app", "c3");
+        stats.update_touched_directory("a@x", "src/lib", "c2");
+        stats.update_touched_directory("a@x", "src/app", "c1");
+        stats.update_touched_directory("a@x", "", "c1"); // root-level files are not tracked
+
+        let baseline = stats.actor("a@x").unwrap();
+        assert_eq!(baseline.dir_first_touch.len(), 2);
+        assert_eq!(baseline.dir_first_touch["src/app"], "c1");
+        assert_eq!(baseline.dir_first_touch["src/lib"], "c2");
+    }
+
+    #[test]
+    fn signing_counts_by_author_and_committer() {
+        let mut stats = BaselineStats::default();
+        stats.update_signing("author@x", "web@host", true);
+        stats.update_signing("author@x", "web@host", true);
+        stats.update_signing("author@x", "author@x", false);
+
+        assert_eq!(stats.actor("author@x").unwrap().signed_commits, 2);
+        assert_eq!(
+            stats.committer_signing("web@host"),
+            SigningCount { signed: 2, total: 2 }
+        );
+        assert_eq!(stats.committer_signing("author@x").rate(), 0.0);
+        assert_eq!(stats.committer_signing("nobody@x"), SigningCount::default());
     }
 
     #[test]

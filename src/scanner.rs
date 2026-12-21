@@ -8,9 +8,10 @@ use indicatif::ProgressBar;
 use crate::aliases::AliasMap;
 use crate::allowlist::CIAllowlist;
 use crate::baseline::BaselineStats;
-use crate::git_log::{GitCommit, GitLogStream, spawn_git_log};
+use crate::git_log::{GitCommit, GitLogStream, LogOptions, spawn_git_log};
 use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary, ActorProfile, ActorCommitRef};
 use crate::sensitive_paths::SensitivePathConfig;
+use crate::signature::SignatureProbe;
 use crate::signals::{SignalDetector, CommitContext, non_ignored_size_stats, extract_directory, OWNERSHIP_DIR_DEPTH};
 
 /// Get the canonical actor key for a commit.
@@ -30,6 +31,16 @@ fn actor_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> Cow<'a, str> {
     }
 }
 
+/// Key for per-committer statistics: the committer email after alias
+/// resolution, or the committer name when the email is empty.
+pub(crate) fn committer_key<'a>(commit: &'a GitCommit, aliases: &'a AliasMap) -> &'a str {
+    if commit.committer.email.is_empty() {
+        commit.committer.name.as_str()
+    } else {
+        aliases.canonical_email(&commit.committer.email)
+    }
+}
+
 /// Structure for aggregating actor statistics during scan.
 #[derive(Default)]
 pub struct ActorAggregation {
@@ -46,6 +57,10 @@ pub struct ScanResult {
     pub suspicious: Vec<SuspiciousCommit>,
     pub suspicious_count: u64,
     pub actor_aggregations: HashMap<String, ActorAggregation>,
+    /// Commits carrying a signature of any kind (unverified).
+    pub signed_commits: u64,
+    /// Diff-stat rows that could not be parsed and were skipped.
+    pub unparsed_numstat_lines: u64,
 }
 
 /// Scanner orchestrates commit analysis with baseline building and signal detection.
@@ -80,15 +95,12 @@ impl Scanner {
     /// Build baselines from commits in the given repository.
     pub fn build_baselines(
         &mut self,
-        repo: &str,
-        since: Option<&str>,
-        until: Option<&str>,
-        all_branches: bool,
+        opts: &LogOptions,
         progress: Option<&ProgressBar>,
     ) -> anyhow::Result<u64> {
         let mut count = 0u64;
         let mut first_commit_buffers: HashMap<String, VecDeque<u64>> = HashMap::new();
-        scan_git_log(repo, since, until, all_branches, |commit| {
+        scan_git_log(opts, |commit| {
             count += 1;
             if let Some(pb) = progress {
                 pb.set_position(count);
@@ -108,11 +120,19 @@ impl Scanner {
                 self.baselines.update_sensitive_touch(actor_key.as_ref());
             }
 
-            // Track touched directories for ownership signal
+            // Track the earliest commit per directory for the ownership signal
             for file in &commit.files {
                 let dir = extract_directory(&file.path, OWNERSHIP_DIR_DEPTH);
-                self.baselines.update_touched_directory(actor_key.as_ref(), &dir);
+                self.baselines
+                    .update_touched_directory(actor_key.as_ref(), &dir, &commit.sha);
             }
+
+            // Track signing habits per author and per committer
+            self.baselines.update_signing(
+                actor_key.as_ref(),
+                committer_key(commit, &self.aliases),
+                commit.signature.is_signed(),
+            );
 
             // Track message length for message anomaly signal
             let msg_len = commit.message.trim().len() as f64;
@@ -146,10 +166,7 @@ impl Scanner {
     /// Scan commits and collect suspicious ones above the threshold.
     pub fn scan_suspicious(
         &self,
-        repo: &str,
-        since: Option<&str>,
-        until: Option<&str>,
-        all_branches: bool,
+        opts: &LogOptions,
         threshold: f64,
         top: usize,
         actor_top_commits: usize,
@@ -160,9 +177,20 @@ impl Scanner {
         let mut count = 0u64;
         let mut remaining_by_actor: HashMap<String, u64> = HashMap::new();
         let mut actor_aggregations: HashMap<String, ActorAggregation> = HashMap::new();
+        let mut signed_commits = 0u64;
+        let mut unparsed_numstat_lines = 0u64;
 
-        scan_git_log(repo, since, until, all_branches, |commit| {
+        scan_git_log(opts, |commit| {
             count += 1;
+            if commit.signature.is_signed() {
+                signed_commits += 1;
+            }
+            // git cannot re-create a merge of three or more parents. In place of
+            // its diff it prints a one-line notice, which is not a lost row.
+            let notice_only = opts.merge_diff && commit.parents.len() > 2;
+            if !notice_only {
+                unparsed_numstat_lines += commit.unparsed_lines;
+            }
             if let Some(pb) = progress {
                 pb.set_position(count);
             }
@@ -218,6 +246,8 @@ impl Scanner {
             suspicious,
             suspicious_count: suspicious_total,
             actor_aggregations,
+            signed_commits,
+            unparsed_numstat_lines,
         })
     }
 
@@ -245,7 +275,8 @@ impl Scanner {
             signals.extend(detector.detect(&ctx, baseline));
         }
 
-        let score = signals.iter().map(|signal| signal.weight).sum();
+        // An empty float sum is -0.0, which would print as "-0.0" in the report.
+        let score = signals.iter().map(|signal| signal.weight).sum::<f64>() + 0.0;
         (score, signals)
     }
 
@@ -269,6 +300,8 @@ impl Scanner {
                 email: committer_email.to_string(),
             },
             ts: commit.author_time.clone(),
+            committer_ts: commit.committer_time.clone(),
+            signature: commit.signature.clone(),
             score,
             signals,
             summary: CommitSummary {
@@ -353,27 +386,32 @@ impl Scanner {
     }
 }
 
-/// Iterate over commits in a git repository.
-pub fn scan_git_log<F>(
-    repo: &str,
-    since: Option<&str>,
-    until: Option<&str>,
-    all_branches: bool,
-    mut handle: F,
-) -> anyhow::Result<()>
+/// Iterate over commits in a git repository, newest first.
+///
+/// Each commit's signature information is read from its raw object through a
+/// `git cat-file --batch` process that runs alongside `git log`.
+pub fn scan_git_log<F>(opts: &LogOptions, mut handle: F) -> anyhow::Result<()>
 where
     F: FnMut(&GitCommit) -> anyhow::Result<()>,
 {
-    let mut child = spawn_git_log(repo, since, until, all_branches)?;
+    let mut child = spawn_git_log(opts)?;
     let stdout = child.stdout.take().context("git log missing stdout")?;
+    let mut probe = SignatureProbe::spawn(opts.repo)?;
     let mut stream = GitLogStream::new(BufReader::new(stdout));
     while let Some(commit) = stream.next() {
-        let commit = commit?;
+        let mut commit = commit?;
+        commit.signature = probe.lookup(&commit.sha)?;
         handle(&commit)?;
     }
 
     let status = child.wait().context("failed to wait on git log")?;
     if !status.success() {
+        if opts.merge_diff {
+            bail!(
+                "git log exited with status: {status}. Merge diffs need git 2.36 or newer \
+                 and a writable object store; retry with --no-merge-diff if that is the cause."
+            );
+        }
         bail!("git log exited with status: {status}");
     }
 

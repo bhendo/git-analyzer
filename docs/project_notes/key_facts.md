@@ -76,6 +76,7 @@ Use bullet lists for simplicity and easy scanning.
 - `--actor-top-commits` - Top N suspicious commits per actor profile (default: 5)
 - `--actor-ranking` - Actor ranking metric: "total_score" or "max_commit_score" (default: "total_score")
 - `--all-branches` - Scan all branches and refs instead of just HEAD
+- `--no-merge-diff` - Do not compute what each merge commit itself introduced; merges then show no files (use with git older than 2.36, a read-only repository, or when re-merging is too slow)
 - `--no-progress` - Disable progress bar output
 - `--enable-signal <NAME>` - Run only specified signals (can repeat, whitelist mode)
 - `--disable-signal <NAME>` - Disable specific signals (can repeat, blacklist mode)
@@ -96,17 +97,18 @@ See `docs/anomaly_signals.md` "Actor Aggregation" section for full details.
 
 See `docs/anomaly_signals.md` for the complete signal reference.
 
-**Implemented (10 signals):**
+**Implemented (11 signals):**
 - `size_outlier` - Statistical outliers in commit size metrics
 - `off_hours` - Commits during unusual hours for the actor
 - `author_committer_mismatch` - Author/committer identity differences
 - `first_time_large_change` - Large commits from new contributors
 - `sensitive_path` - Commits touching CI/CD, credentials, build files
-- `file_ownership_anomaly` - Commits in unfamiliar directories
+- `file_ownership_anomaly` - Commits in directories the actor had not touched before that commit
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
-- `merge_size_outlier` - Merge commits with unusual size characteristics
+- `merge_size_outlier` - Merge commits whose own content (not the merged branch's) is unusually large
 - `message_anomaly` - Commits with unusual message patterns (short, generic, length deviation)
+- `unsigned_commit_anomaly` - Unsigned commits from identities that normally sign (added 2026-12-18)
 
 ### Signals Module Structure
 
@@ -129,9 +131,30 @@ The signals code lives in `src/signals/` as a module directory (see ADR-007):
 | `binary_heavy` | `src/signals/binary_heavy.rs` | `BINARY_HEAVY_THRESHOLD`, `MIN_FILES_FOR_BINARY_SIGNAL` |
 | `merge_size_outlier` | `src/signals/merge_outlier.rs` | `MERGE_SIZE_WEIGHT_BONUS` |
 | `message_anomaly` | `src/signals/message_anomaly.rs` | `MIN_MESSAGE_LENGTH`, `GENERIC_LARGE_COMMIT_ZSCORE`, `MIN_MESSAGE_LENGTH_ZSCORE`, `MIN_COMMITS_FOR_LENGTH_SIGNAL` |
+| `unsigned_commit_anomaly` | `src/signals/unsigned.rs` | `SIGNED_RATE_THRESHOLD`, `MIN_COMMITS_FOR_SIGNING_SIGNAL` |
 
 **Adding a new signal:**
 1. Create `src/signals/new_signal.rs` with detector struct + SignalDetector impl + tests
 2. Add `mod new_signal;` to `src/signals/mod.rs`
 3. Add `pub use new_signal::NewSignalDetector;` to re-exports
 4. Register in `default_detectors()` function
+5. Update the detector counts in the registry tests in `src/signals/mod.rs`
+6. Add a case to `tests/e2e.rs` so the signal is exercised through both scanner passes
+
+### Other Source Files (updated 2026-12-18)
+
+- `src/git_log.rs` - Spawns `git log`, parses the stream, resolves rename notation (`rename_destination`); `LogOptions` carries repo, date bounds, `all_branches`, `merge_diff`
+- `src/signature.rs` - Reads signature kind and claimed key from raw commit headers through a `git cat-file --batch` process (`SignatureProbe`); unverified (ADR-009)
+- `src/scanner.rs` - Two-pass orchestration; `scan_git_log` attaches signature data to each commit
+- `tests/e2e.rs` - End-to-end tests: build a real repository with git, run the built binary, assert on the JSON report. Git runs with user config switched off
+
+### Report Schema
+
+- Current `schema_version`: `mvp-005` (2026-12-18)
+- Added in `mvp-005`: `scan.merge_diff`, `stats.signed_commits`, `stats.unparsed_numstat_lines`, `suspicious[].committer_ts`, `suspicious[].signature {kind, key}`
+- Full field list: `docs/mvp-001.md`
+
+### Runtime Requirements
+
+- `git` on PATH; 2.36 or newer for merge diffs (otherwise pass `--no-merge-diff`)
+- Merge diffs write temporary objects under `.git/objects`, so scan a clone, not a read-only or evidence copy

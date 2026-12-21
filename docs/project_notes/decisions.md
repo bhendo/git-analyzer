@@ -271,3 +271,67 @@ See `docs/project_notes/research.md` for full citations.
 - ✅ Adding new signals = create file + register in mod.rs
 - ❌ More files to navigate (11 vs 1)
 - ❌ Shared test helpers require import from `crate::signals::test_helpers`
+
+### ADR-008: One size_outlier Signal Per Commit (2026-12-18)
+
+**Context:**
+
+- ADR-006 capped every signal's weight at 3.0 so that no signal type dominates the score
+- The cap is per emitted signal, and `size_outlier` emitted one signal per metric (additions, deletions, files_changed), so size alone could still contribute up to 9.0
+- In real scans most reported commits crossed the 3.0 threshold on `size_outlier` alone, and a large commit outranked a small commit that tripped several unrelated signals
+- With merge content now visible (`--diff-merges=remerge`), a large merge would also be counted by both `size_outlier` and `merge_size_outlier`
+
+**Decision:**
+
+- `size_outlier` emits at most one signal per commit, weighted `min(largest z-score, 3.0)`
+- The signal's `value` lists every outlier metric with its raw z-score
+- `size_outlier` skips merge commits; `merge_size_outlier` covers them
+- This revises ADR-006: the 3.0 cap now bounds what size contributes per commit, not per metric
+- Default `--threshold` stays at 3.0
+
+**Alternatives Considered:**
+
+- Keep three signals and lower the per-signal cap to 1.0 -> Rejected: a commit extreme on one metric would score like a mild one
+- Sum the three z-scores and cap the total -> Rejected: same result as the max for large commits, harder to explain
+- Raise the default threshold above 3.0 -> Deferred: changes how many commits every existing user sees; documented as an option instead
+
+**Consequences:**
+
+- ✅ Size can no longer outrank a commit with several corroborating signals
+- ✅ A merge is counted by one size detector, not two
+- ✅ All outlier metrics remain visible in the signal value
+- ❌ Size alone still reaches exactly 3.0, the default threshold, so a z ≥ 3 commit is still reported on size alone. Use `--threshold 3.5` to require a second signal
+- ❌ Scores are not comparable with reports from schema `mvp-004` and earlier
+
+### ADR-009: Signature Data From Raw Commit Headers, Unverified (2026-12-18)
+
+**Context:**
+
+- Author and committer name and email are self-declared; every baseline is keyed on them
+- A signature is the only commit field an impostor cannot copy, so the tool needs to know which commits are signed and with which key
+- `git log`'s `%G?` is unreliable for this: without an allowed-signers file it reports SSH-signed commits as unsigned (and prints an error per commit), and it runs gpg for every PGP-signed commit
+- The analyst usually has none of the signers' public keys, so verification is not possible inside the scan anyway
+
+**Decision:**
+
+- Read each commit's raw object through one long-lived `git cat-file --batch` process that runs beside `git log`, and parse the `gpgsig` / `gpgsig-sha256` header (`src/signature.rs`)
+- Report `signature {kind, key}` on every reported commit: kind is `none`, `ssh`, `pgp`, `x509` or `other`; key is the SSH public key (`<type> <base64>`) or the 16-hex PGP issuer key ID
+- Nothing is verified. The report, the docs and the signal say so
+- Track signing counts two ways: per author (are commits under this email normally signed?) and per committer (does whoever commits under this email normally sign?), because the committer is who creates the signature
+- `unsigned_commit_anomaly` uses both rates
+
+**Alternatives Considered:**
+
+- `%G?` / `%GK` in the log format -> Rejected: wrong for SSH signatures, slow for PGP, depends on the local keyring and gpg
+- Switch the main stream to `--pretty=raw` and parse headers there -> Rejected: a parser rewrite for the same information
+- A first pass collecting the set of signed SHAs -> Rejected: per-commit storage, against ADR-001
+- Verify signatures against a supplied key set -> Deferred: needs key distribution; the analyst can verify the few commits that matter with git
+
+**Consequences:**
+
+- ✅ Works for SSH, PGP and X.509 signatures with no keyring, no gpg and no allowed-signers file
+- ✅ Keeps the streaming design; a full scan of a generated 30,000-commit repository went from 1.54s to 1.56s
+- ✅ The claimed key lets an analyst group an identity's commits by key and spot the odd one
+- ❌ Unverified: a forged commit can embed any key, so a matching key is a lead, not proof
+- ❌ One extra git process per pass
+- ❌ X.509 signatures report no key
