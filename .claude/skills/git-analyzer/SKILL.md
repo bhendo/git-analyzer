@@ -11,7 +11,7 @@ git-analyzer reads a repository's commit history and ranks the commits that look
 
 Keep these in mind the whole way through. They shape what you may conclude.
 
-- **It produces leads, not verdicts.** A score measures how unusual a commit is for its author. Unusual is not malicious, and a quiet commit is not cleared. Its detection rate is unknown: against 31 commits documented as malicious, from nine incidents, it reports 14 at default settings and nothing at all in six of the incidents. It also reports all 76 commits of two tag hijacks, but only with `--all-branches` and only while the hijacked tags point at them: once the tags are deleted or moved back, no ref reaches those commits and a scan does not see them.
+- **It produces leads, not verdicts.** A score measures how unusual a commit is for its author. Unusual is not malicious, and a quiet commit is not cleared. Its detection rate is unknown: against 31 commits documented as malicious, from nine incidents, it reports 17 at default settings and nothing at all in six of the incidents. It also reports all 76 commits of two tag hijacks, but only with `--all-branches` and only while the hijacked tags point at them: once the tags are deleted or moved back, no ref reaches those commits and a scan does not see them.
 - **It reports a commit only on two different kinds of evidence.** A commit that is only very large, or only committed long after it was written, is held back however high it scores. `stats.held_back_count` says how many were. The full dump in step 4 still lists them.
 - **Every identity in git is self-declared.** A commit carries four identity fields: author name, author email, committer name, committer email. Whoever makes the commit types them. Git stores no hosting username and no record of who pushed. If the question is "who really did this", the hosting provider's audit log is the authority, and you should say so.
 - **The tool's model is keyed on author email.** Baselines and the `actors` list trust the one field that is easiest to fake. A forged commit under a victim's email is judged against the victim's habits (good: it tends to stand out). A commit under a new lookalike email has no history at all (bad: it scores near zero). The identity pivot below exists to cover that gap.
@@ -31,7 +31,7 @@ Keep these in mind the whole way through. They shape what you may conclude.
 
 ## Finding the binary
 
-Use `git-analyzer` from `PATH` if it is there. Otherwise use `target/release/git-analyzer` in the repository that contains this skill (its root is three levels above this skill's directory); if it is missing, `cargo build --release` there builds it. If neither works, ask the user where the binary is.
+Use `git-analyzer` from `PATH` if it is there. Otherwise use the repository that contains this skill (its root is three levels above this skill's directory): run `cargo build --release` there, every time, then use its `target/release/git-analyzer`. Do not skip the build because the binary already exists. It may be older than the source, and the report does not show that: scoring can change without a new `schema_version`. The build does almost nothing when the binary is current. If neither works, ask the user where the binary is.
 
 ## Workflow
 
