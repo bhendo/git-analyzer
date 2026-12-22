@@ -104,7 +104,7 @@ See `docs/anomaly_signals.md` for the complete signal reference.
 - `off_hours` - Commits during unusual hours for the actor
 - `author_committer_mismatch` - Author/committer identity differences
 - `first_time_large_change` - Large commits from new contributors
-- `sensitive_path` - Commits touching CI/CD, credentials, build files, dependency manifests, editor task files; rarity judged against the repository since 2026-12-21 (ADR-012)
+- `sensitive_path` - Commits touching CI/CD, credentials, build files, dependency manifests, editor task files; rarity judged against the repository since 2026-12-21 (ADR-012); a category's first edit counts as an outsider's once the history is 30 days old, since 2026-12-22 (ISSUE-018)
 - `file_ownership_anomaly` - Commits in directories the actor had not touched before that commit
 - `author_committer_time_gap` - Large gap between author and committer timestamps
 - `binary_heavy` - Commits with high ratio of binary files
@@ -192,12 +192,12 @@ All read the repository; none checks out, fetches or writes refs.
   - `incident` groups cases of one campaign; the run's summary counts by incident
   - `tag` on a commit (trivy-action, reviewdog-action-setup): the commit is on no ref today. The script fetches it by hash and points that tag at it in the cache, so the case is scanned in the attack's ref state, rebuilt from the published list. Both cases run with `--all-branches` only (`head = false`)
   - A case added on 2026-12-21 qualifies only if its commit is still served, sits in the pinned history (or under a rebuilt tag), and the default branch no longer carries an attacker's change. colors is the stated exception: the pin still has the maintainer's own sabotage, which prints and does not infect
-  - Results: as the repositories are today, 14 of 31 labelled commits reported, in 3 of 9 incidents. With the hijacked tags rebuilt, 76 of 76. Never add the two
+  - Results: as the repositories are today, 17 of 31 labelled commits reported, in 3 of 9 incidents (14 of 31 before ISSUE-018 on 2026-12-22; the three gained are Megalodon commits). With the hijacked tags rebuilt, 76 of 76. Never add the two
 - `eval/known_bad.py` - Clones each case bare into `target/known-bad/` (one branch, unless the case is scanned with every branch), points it at the pin, runs the analyzer at default settings and with `--threshold 0`, and prints for every labelled commit its score, signals and position in the report (or, if not reported, its rank among all commits), plus how many commits were reported
   - `uv run eval/known_bad.py run` (18 fast cases, about 20 seconds), `--slow` adds php-src (about 12 minutes) and two half-minute cases, `--case NAME` runs one case whatever its tier, `--out FILE` saves the numbers, `--bin PATH` tests another build
   - A repository that can no longer be cloned is printed as UNAVAILABLE and the run goes on. A labelled commit the remote no longer serves is printed as not in this history
   - `uv run eval/known_bad.py compare BEFORE.json AFTER.json` shows what moved
-- `eval/results/` - Saved runs. Hashes, scores, signal names and counts only: no names or emails. Current baseline: `2026-12-21-grown-set.json`
+- `eval/results/` - Saved runs. Hashes, scores, signal names and counts only: no names or emails. Current baseline: `2026-12-22-first-edit-bonus.json`
 - It reports; it does not assert. A missed labelled commit is a result, not a test failure
 - **Safety rule**: these repositories are only ever cloned bare and read through git and the analyzer. Never check one out, build it, or open its files. The Octopus Scanner repositories are left out because their trees still hold the malware, and so is any repository whose default branch still carries malware an attacker pushed
   - Since ISSUE-019 the rule is read as being about the default branch and the pin. Two caches go further than the first five did: in `trivy-action.git` and `reviewdog-action-setup.git` the rebuilt tags (76 in all) point at the attackers' commits, whose trees hold a working secret stealer. HEAD is a clean commit in both. To back this out, remove the two cases from the manifest and delete the two caches

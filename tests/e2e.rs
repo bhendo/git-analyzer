@@ -859,6 +859,128 @@ fn a_new_identity_adding_a_workflow_is_reported() {
     assert!(found["score"].as_f64().unwrap() >= 3.0);
 }
 
+/// The same commit where the project has never had a workflow. Nobody is a
+/// usual editor of a category that has no edits, so the newcomer is as much
+/// an outsider to it as to one that others have edited.
+#[test]
+fn a_new_identity_adding_an_old_projects_first_workflow_is_reported() {
+    let mut repo = established_project("first-workflow");
+    repo.write(".github/workflows/sysdiag.yml", "name: sysdiag\non: push\n");
+    let planted = repo.commit(FRANK, "Update the build configuration for diagnostics");
+
+    let (report, _) = repo.scan(&[]);
+    let found = commit_in(&report, &planted, "first workflow, default settings");
+
+    let sensitive = signals_of(found, "sensitive_path");
+    assert_eq!(sensitive.len(), 1, "signals: {}", found["signals"]);
+    let sensitive_value = sensitive[0]["value"].as_str().unwrap();
+    assert!(
+        sensitive_value.contains("category=ci_cd prior_edits=0 repo_prior_edits=0"),
+        "{sensitive_value}"
+    );
+    assert!((sensitive[0]["weight"].as_f64().unwrap() - 2.0).abs() < 1e-9);
+
+    let new_author = signals_of(found, "new_author");
+    assert_eq!(new_author.len(), 1, "signals: {}", found["signals"]);
+    assert_eq!(kinds_of(found), vec!["target", "tenure"]);
+    assert!(found["score"].as_f64().unwrap() >= 3.0);
+}
+
+/// The age of the project is read from author dates, which the author sets.
+/// Dating the same commit into the project's first month avoids the bonus
+/// and makes its author a founder. It also leaves the commit authored five
+/// weeks before it was committed, which is evidence of another kind.
+#[test]
+fn a_first_workflow_backdated_into_the_first_month_shows_in_its_dates() {
+    let mut repo = established_project("backdated-workflow");
+    let today = repo.day;
+    repo.write(".github/workflows/sysdiag.yml", "name: sysdiag\non: push\n");
+    let planted = repo.commit_dated(
+        FRANK,
+        5,
+        FRANK,
+        today,
+        "Update the build configuration for diagnostics",
+        &[],
+    );
+
+    let (report, _) = repo.scan(&[]);
+    let found = commit_in(&report, &planted, "backdated first workflow, default settings");
+    assert_eq!(
+        signal_types(found),
+        vec!["author_committer_time_gap", "sensitive_path"],
+        "signals: {}",
+        found["signals"]
+    );
+    let sensitive = signals_of(found, "sensitive_path")[0];
+    assert!((sensitive["weight"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+    assert_eq!(kinds_of(found), vec!["dates", "target"]);
+}
+
+/// The bonus goes to whoever makes a category's first edit, the maintainer
+/// included: the rule asks who usually edits the category, and nobody does.
+/// It goes to that one commit only. From the second edit on there is a usual
+/// editor to compare with.
+#[test]
+fn only_the_first_edit_to_a_category_counts_as_a_first_edit() {
+    let mut repo = established_project("maintainer-workflow");
+    repo.write(".github/workflows/ci.yml", "name: ci\non: push\n");
+    let first = repo.commit(BOB, "Add the continuous integration workflow for the library");
+    repo.append_lines(".github/workflows/ci.yml", "step", 2);
+    let second = repo.commit(BOB, "Run the library tests in the integration workflow");
+
+    let all = repo.scan_all(&[]);
+    for (sha, what, counts, weight) in [
+        (&first, "maintainer's first workflow", "prior_edits=0 repo_prior_edits=0", 2.0),
+        (&second, "maintainer's second workflow edit", "prior_edits=1 repo_prior_edits=1", 1.0),
+    ] {
+        let found = commit_in(&all, sha, what);
+        let sensitive = signals_of(found, "sensitive_path");
+        assert_eq!(sensitive.len(), 1, "{what}: {}", found["signals"]);
+        let value = sensitive[0]["value"].as_str().unwrap();
+        assert!(value.contains(counts), "{what}: {value}");
+        assert!(
+            (sensitive[0]["weight"].as_f64().unwrap() - weight).abs() < 1e-9,
+            "{what}: {}",
+            sensitive[0]
+        );
+    }
+}
+
+/// A project in its first month has no usual editors of anything. Whoever
+/// adds its first workflow is setting it up, and everyone in it is a founder.
+#[test]
+fn the_first_workflow_of_a_week_old_project_gets_no_bonus() {
+    let mut repo = TestRepo::new("young-project");
+    repo.write("src/lib/l.txt", "lib\n");
+    repo.commit(BOB, "Initial project layout for the library module");
+    for i in 1..=5usize {
+        repo.append_lines("src/lib/l.txt", &format!("lib {i}"), i + 2);
+        repo.commit(BOB, &format!("Extend library module with helper number {i}"));
+    }
+
+    // Day 6: an identity nobody has seen adds the first workflow.
+    repo.write(".github/workflows/sysdiag.yml", "name: sysdiag\non: push\n");
+    let planted = repo.commit(FRANK, "Update the build configuration for diagnostics");
+
+    let all = repo.scan_all(&[]);
+    let found = commit_in(&all, &planted, "first workflow of a young project");
+    assert_eq!(signal_types(found), vec!["sensitive_path"], "signals: {}", found["signals"]);
+    let sensitive = signals_of(found, "sensitive_path")[0];
+    let sensitive_value = sensitive["value"].as_str().unwrap();
+    assert!(
+        sensitive_value.contains("category=ci_cd prior_edits=0 repo_prior_edits=0"),
+        "{sensitive_value}"
+    );
+    assert!((sensitive["weight"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+
+    let (report, _) = repo.scan(&[]);
+    assert!(
+        find_commit(&report, &planted).is_none(),
+        "one signal at 1.0 is not reported"
+    );
+}
+
 #[test]
 fn a_commit_dated_before_its_parent_stands_out() {
     let mut repo = established_project("backdated");
@@ -1166,7 +1288,9 @@ fn a_date_window_does_not_make_a_returning_author_look_new() {
     // Over the whole history she has been around for 99 days.
     let all = repo.scan_all(&[]);
     let whole = commit_in(&all, &edit, "returning author's edit, whole history");
-    assert!(!signals_of(whole, "sensitive_path").is_empty());
+    let sensitive = signals_of(whole, "sensitive_path");
+    assert_eq!(sensitive.len(), 1, "signals: {}", whole["signals"]);
+    assert!((sensitive[0]["weight"].as_f64().unwrap() - 1.5).abs() < 1e-9);
     assert!(signals_of(whole, "new_author").is_empty(), "{}", whole["signals"]);
 
     // A window that starts on day 59 holds only her second commit.
@@ -1174,7 +1298,18 @@ fn a_date_window_does_not_make_a_returning_author_look_new() {
         repo.scan(&["--since", "2025-03-01", "--threshold", "0", "--top", "100000"]);
     assert_eq!(windowed["stats"]["scanned_commits"], 4);
     let inside = commit_in(&windowed, &edit, "returning author's edit, inside a window");
-    assert!(!signals_of(inside, "sensitive_path").is_empty());
+    // Hers is the first edit to the dependency file inside the window, 39
+    // days after the window's first commit. The window cannot show whether
+    // anyone edited the file before it, so that is not a first edit and
+    // carries no bonus.
+    let sensitive = signals_of(inside, "sensitive_path");
+    assert_eq!(sensitive.len(), 1, "signals: {}", inside["signals"]);
+    let sensitive_value = sensitive[0]["value"].as_str().unwrap();
+    assert!(
+        sensitive_value.contains("category=dependency prior_edits=0 repo_prior_edits=0"),
+        "{sensitive_value}"
+    );
+    assert!((sensitive[0]["weight"].as_f64().unwrap() - 0.5).abs() < 1e-9);
     assert!(signals_of(inside, "new_author").is_empty(), "{}", inside["signals"]);
     assert!(
         stderr.contains("new_author does not run with --since"),
