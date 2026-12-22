@@ -47,6 +47,7 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - First commits need only a header pass over the earlier history, which is cheap
   - Prior-edit counts need file names for the earlier history, which costs about as much as a baseline pass. Decide whether `--since` should stay fast
   - This changes what `--since` is documented to do ("shrinks the baselines too")
+  - 2026-12-22 (ISSUE-018): a scan with `--since` treats the history start as unknown, so a category's first edit inside the window gets no first-edit bonus. When earlier edits are read from before the window, the real history start can be read there too
 
 ### ISSUE-017: new_author Trusts Self-Declared Author Dates
 
@@ -58,16 +59,20 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
   - Options: also count an author as new while they have few earlier commits, which dates cannot fake; or measure tenure from commit dates and the parent's date
   - Both move default scores, so measure on the known-bad test first
 
-### ISSUE-018: First-Ever Edit to a Sensitive Category Gets No Rarity Bonus
+### ISSUE-020: Direct Commit by an Identity That Has Never Committed Here
 
 - **Status**: Planned
-- **Priority**: Medium
-- **Description**: When nobody has edited a category before, `sensitive_path` gives no rarity bonus however old the repository is
-- **Rationale**: Found in review on 2026-12-21, reasoned from the code and not run. A new identity adding the first workflow or `.vscode/tasks.json` to a five-year-old repository scores 2.0 and is not reported; the same commit where one earlier edit exists scores 3.0 and is. The no-bonus case was meant for project setup
-- **Seen on real commits** (2026-12-21, ISSUE-019): three of the seven Megalodon commits in the known-bad test are exactly this. Each adds the repository's first workflow under an invented bot identity, scores 2.0 (`sensitive_path` 1.0 + `new_author` 1.0) and is not reported. The three that replaced an existing workflow score 3.0 and are reported
+- **Priority**: Medium (Claude's ranking on 2026-12-22, not yet confirmed)
+- **Description**: No signal measures that a commit's committer has never been a committer in this history before
+- **Rationale**: Noted twice in `research.md` and never ticketed
+  - The planted rewritten-history commit has the same two signals as 12 real xz commits. What separates it is that its committer had never committed there
+  - The Amazon Q commit in aws-toolkit-vscode (`678851bb`) scores 0. A first-time identity is its own author and committer, in a project where outsiders' work lands through merges
+- **How thin the evidence is**: one real commit and one planted one. How often an honest first-time committer appears has not been counted on any history. Nobody has checked whether SIG-013 to SIG-016 would fire on a missed label
 - **Implementation Details**:
-  - Apply the no-bonus case only within the history's first 30 days, as `new_author` does
-  - Moves default scores, so measure on the known-bad test first
+  - Start with a count, not a signal: per test history, how many commits are the first by their committer, and how many of those are also the first by their author
+  - Like `new_author` it may only make sense as context for other evidence. The Amazon Q commit has no other evidence, so context alone would not report it
+  - Moves default scores if built, so measure on the known-bad test first
+- **Wording**: written by Claude on 2026-12-22 from the two notes in `research.md`, not reviewed
 
 ### SIG-013: Deletion Ratio Spike
 
@@ -118,6 +123,23 @@ Use bullet lists for simplicity. This is NOT a replacement for your ticket syste
 - **Signals to emit**: `rename_copy_spike` with rename count, copy count
 
 ## Completed Work
+
+### 2026-12-22 - ISSUE-018: A Category's First Edit Counts as an Outsider's
+
+- **Status**: Completed
+- **Description**: `sensitive_path` gives the first edit a category ever gets the outsider bonus once the history is more than 30 days old. Before, that edit got no bonus however old the repository was
+- **URL**: N/A
+- **Notes**:
+  - `rarity_bonus` takes a third argument: whether the project was still being set up. `SETUP_DAYS` is set to `NEW_AUTHOR_DAYS` (30) and the bonus is the existing +1.0, so no number is new
+  - With `--since` the scanner gives detectors no history start, and a first edit inside the window gets no bonus. The date-window e2e test did not check the weight before; the check was added first and failed until the scanner change
+  - Known-bad test: Megalodon 3 of 7 → 6 of 7. As the repositories are today 14 → 17 of 31 labelled commits, incidents 3 of 9 as before. With tags rebuilt 76 of 76 as before
+  - Cost on the 21 histories: 25 commits moved, at most three per history. Two honest commits are newly reported (event-stream's first `.travis.yml`, php-src's first test certificates)
+  - Still missed: the Megalodon commit in esp-wiz-toe, whose history was six days old
+  - Tests: 4 unit tests replace 1; 4 new e2e tests (41-day-old project, week-old project, the maintainer's first and second edit, a backdated author date); the date-window e2e test now checks the weight. 137 unit and 17 e2e tests pass
+  - `schema_version` stays `mvp-006`: no field and no value format changed
+  - Results in `eval/results/2026-12-22-first-edit-bonus.json`, now the baseline for `compare`
+  - Findings and limits: `research.md`, "Known-Bad Test: First Edit to a Sensitive Category". Decision: ADR-012, revised
+  - Planned from this work: ISSUE-020 (a direct commit by an identity that has never committed here)
 
 ### 2026-12-21 - ISSUE-019: Grow the Known-Bad Test Set
 

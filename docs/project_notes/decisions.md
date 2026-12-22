@@ -380,6 +380,7 @@ See `docs/project_notes/research.md` for full citations.
 - ❌ A commit with the metadata and the exact content of an older commit is a copy under `--all-branches` and loses these signals (ADR-011). One that only matches in files and line counts is not
 - ❌ The assignment of signals to kinds is a judgment, tested on five histories and three planted commits. It was wrong twice in one day, each time by grouping two signals that an attack shape has and nothing else has. Before grouping two signals, plant a commit with only those two
 - ❌ A new identity's commit that adds the first file in a sensitive category is not reported (ISSUE-018), and neither is one from an identity whose first commit was backdated (ISSUE-017)
+  - Revised 2026-12-22: the first of the two is reported in a history more than 30 days old (ISSUE-018, see ADR-012). The second stands
 - ❌ Reports are not comparable with schema `mvp-005` and earlier
 
 ### ADR-011: Recognise Cherry-Picked Copies Under --all-branches (2026-12-21)
@@ -457,4 +458,19 @@ See `docs/project_notes/research.md` for full citations.
 - ✅ The xz commit that broke the Landlock check now carries `sensitive_path` (it edits `configure.ac` and `CMakeLists.txt`) and is reported
 - ❌ The wider list costs reports in projects that edit build files constantly: xz went from 165 to 199 commits at 3.0 on the list alone
 - ❌ "Earlier" follows `git log` order, like the rest of the tool
+
+**Revised 2026-12-22 (ISSUE-018): a category's first edit is an outsider's edit once the project is set up**
+
+- The decision above gave no bonus "when nobody edited the category before". That case was meant for project setup, and it also covered the first workflow added to a repository of any age. Three of the seven Megalodon commits in the known-bad test are that: an invented bot identity adds the repository's first workflow, scores 2.0 and is not reported, while the three that replaced an existing workflow score 3.0 and are
+- Now: no bonus for a category's first edit only while the project is being set up, which is the first 30 days after the history's first commit, by author date. After that the first edit gets the +1.0 outsider bonus. The 30 days are `new_author`'s founder window and the 1.0 is the existing outsider bonus; neither number was chosen on the labelled set, and the gap was written down from the code on 2026-12-21, before the Megalodon labels existed
+- A scan with `--since` treats the history start as unknown and gives a first edit no bonus, as before. Without this the first edit inside a window would count as the first ever, even from a regular editor whose edits are older than the window
+- Alternatives considered:
+  - Give the bonus only when the actor is also new -> Rejected: that is what `new_author` already adds, and it would weigh one fact twice
+  - Read the commit date, or the later of the two dates -> Not built. Author dates are what the history start and `new_author` read. A backdated author date avoids the bonus and leaves a date gap that another signal reads (e2e test)
+- Consequences:
+  - ✅ The three first-workflow Megalodon commits go from 2.0 to 3.0 and are reported. As the repositories are today the known-bad test reports 17 of 31 labelled commits, in 3 of 9 incidents (was 14 of 31, in the same 3)
+  - ✅ The cost is bounded: only the oldest edit in each of the five categories can be a first edit
+  - ❌ Honest first edits get the bonus too. On the 21 test histories 21 honest commits gained weight, 12 of them already reported, and two are newly reported: event-stream's first `.travis.yml` (2012) and php-src's first test certificates (2006)
+  - ❌ A project less than 30 days old is unchanged: the Megalodon commit in esp-wiz-toe stays at 1.0
+  - ❌ The three recovered commits sit exactly on 3.0, at the bottom of their reports
 

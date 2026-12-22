@@ -110,7 +110,9 @@ pub struct Scanner {
     pub first_commit_window: usize,
     pub sensitive_paths: SensitivePathConfig,
     detectors: Vec<Box<dyn SignalDetector>>,
-    /// Author time of the earliest commit seen on the baseline pass.
+    /// Author time of the earliest commit seen on the baseline pass. `None`
+    /// when the scan starts at `--since`: the history began before the
+    /// window, and the scan cannot see when.
     history_start_ts: Option<i64>,
     /// Tags that point at a commit on no branch, by commit.
     off_branch_tags: HashMap<String, Vec<String>>,
@@ -267,7 +269,9 @@ impl Scanner {
                 }
             }
         }
-        self.history_start_ts = history_start;
+        // The oldest commit inside a date window is not where the history
+        // began. Detectors treat an unknown start as no evidence.
+        self.history_start_ts = if opts.since.is_some() { None } else { history_start };
 
         // Commits that share a key are only candidates. Compare what they
         // change before the scoring pass treats any of them as a copy.

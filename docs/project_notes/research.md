@@ -320,6 +320,7 @@ Four commits were planted in shapes the labelled set does not contain: two on co
   - 12 real xz commits have the same two signals and nothing else, all committed by the maintainer: ten are single-commit contributors' patches applied 1 to 10 weeks later, one waited 16 weeks, and one was authored under the attacker's identity and committed 29 weeks later. What separates the planted commit is that its committer has never committed here; no signal measures that yet
 - **New identity adds a workflow**: a first-ever commit by an unknown identity, adding one file under `.github/workflows/`. Before: score 1.0, rank 717 of 3,208, not reported. After: score 3.0 (`sensitive_path` 2.0 + `new_author` 1.0), reported, among the 21 commits tied at 3.0 at the bottom of a 159-commit report
   - This holds only where the category already has earlier edits. The first workflow ever added to a repository gets no outsider bonus, scores 2.0 and is not reported (ISSUE-018, planned)
+    - Fixed 2026-12-22 for histories more than 30 days old; see "Known-Bad Test: First Edit to a Sensitive Category"
   - It also depends on honest author dates. With the identity's first commit backdated by 60 days the workflow commit scores 2.0 and is not reported (ISSUE-017, planned)
 - **Unsigned commit by an unknown committer** (found in review): a four-line commit in the name of an author whose 51 earlier commits are all signed, unsigned, committed by an identity with no commits. Before: reported, score 3.0. The branch as first built: held back, because `author_committer_mismatch` and `unsigned_commit_anomaly` were one kind. After: reported, on identity and signing
 - **Forged look-alike of a real commit** (found in review): on a side branch, a commit with the author, author date, subject, file and line counts of a real two-line workflow change, adding two other lines, committed 60 days later by an identity with no commits. Scanned with `--all-branches`. Before: reported, score 5.55. The branch as first built: taken for a cherry-picked copy, score 0, not reported. After: reported, score 5.05, because copies are now confirmed by content (ADR-011)
@@ -393,6 +394,7 @@ The seven Megalodon commits are the planted "new identity adds a workflow" shape
 
 - Reported, all at exactly 3.0 and at the bottom of their reports (`sensitive_path` 2.0 + `new_author` 1.0): tiledesk-llm (position 19-20 of 20), tiledesk-chatbot (91-93 of 93), tiledesk-dashboard (124-129 of 129). Each replaced a workflow that others had edited before
 - Missed at 2.0 (`sensitive_path` 1.0 + `new_author` 1.0): tiledesk-profile, wise-docs, wise-docker-dev. Each added the first workflow the repository ever had, so there is no rarity bonus. This is ISSUE-018, until now reasoned from the code only. By score they rank 11th of 171, 13th of 71 and 8th-12th of 58
+  - Fixed 2026-12-22: all three are reported at 3.0; see "Known-Bad Test: First Edit to a Sensitive Category"
 - Missed at 1.0 (`sensitive_path` alone): esp-wiz-toe. The repository's history began six days before the attack, so everyone in it counts as a founder and `new_author` is off
 
 ### Key Finding: Three Misses With Nothing to Read
@@ -425,6 +427,39 @@ The seven Megalodon commits are the planted "new identity adds a workflow" shape
 - **xz is one attacker in one history.** Twelve labels there are not twelve tests. The two ifunc patches are labelled on a timeline that says they may be innocent on their own
 - **Pins are today's tips.** Every baseline includes what was committed after the attack, as in the first five cases
 - **Still missing**: a project where every author signs, and any labelled commit scanned with `--since`
+
+## Known-Bad Test: First Edit to a Sensitive Category (2026-12-22, ISSUE-018)
+
+Measured with `uv run eval/known_bad.py run --slow` at default settings, on branch `fix/first-sensitive-edit-bonus`. Saved in `eval/results/2026-12-22-first-edit-bonus.json` and compared with `2026-12-21-grown-set.json`. One rule changed: `sensitive_path` gives a category's first edit the outsider bonus once the history is more than 30 days old (ADR-012, revised). Every commit of all 21 histories was also scored with the old and the new build, and the two lists compared.
+
+### Key Finding: Megalodon 3 of 7 → 6 of 7, Incidents Unchanged at 3 of 9
+
+- As the repositories are today: 17 of 31 labelled commits reported (was 14), in 3 of 9 incidents (was 3). With the hijacked tags rebuilt: 76 of 76, unchanged. The two figures still must not be added
+- The three first-workflow commits each go from 2.0 to 3.0 (`sensitive_path` 2.0 + `new_author` 1.0) and sit at the bottom of their reports: tiledesk-profile `60040fd2` (position 9-10 of 10), wise-docs `ddb1ca9a` (4 of 4), wise-docker-dev `f20478a5` (8 of 8)
+- Still missed: esp-wiz-toe `f0d2a298` at 1.0. Its history began six days before the attack, so the commit falls in the setup period and its author counts as a founder
+- One other labelled commit moved: ForceMemo hydroroll-ipm `57d26306`, 6.0 → 7.0, position 1 of 10 both times. The attacker's `setup.py` was the first build file that repository ever had
+- No other labelled commit changed score. Five changed position by one place because an honest commit rose past or level with them: xz payload `cf44e4b7` (46 → 47 of 158; 49 → 50 of 205 with every branch), reviewdog `f0d342d2` (5-6 → 5-7 of 18), tiledesk-dashboard `26052247` (124-129 → 125-129 of 129), and by rank event-stream `e3163361` (20-26 → 21-27 of 322) and php-src `c730aa26` (8174-9860 → 8175-9861 of 152,157)
+- xz with every branch: `6e636819` is still inside the 200 listed (position 186-205 of 205)
+
+### Key Finding: The Cost Is Bounded by the Rule and Was Small
+
+- Only the oldest edit in each category has no earlier edits, so the rule can move at most five commits per history. Measured: at most three
+- 25 commits moved in the 21 histories. Every one has `repo_prior_edits=0`, and `sensitive_path` is the only signal that changed on any of them
+  - 4 labelled: the three above, and the ForceMemo commit that was already reported
+  - 21 honest: 2 newly reported, 12 already reported and now higher, 7 still not reported
+- The two honest commits newly reported, both 2.0 → 3.0 with `off_hours`: event-stream `9edde1fd`, the project's first `.travis.yml` (2012, eight months into the history), and php-src `1329f72f`, the first `*.pem` test certificates (2006)
+- Reported counts: event-stream 14 → 15, php-src 5,834 → 5,835, the three Megalodon histories +1 each for the labelled commit. The other 16 histories are unchanged
+- What the honest first edits are: a first `.travis.yml` (five histories), `Dockerfile`, `.env` example, workflow or `package.json`, added months or years after the project began
+- An established author's first workflow gets the bonus too. Where the workflow directory is also new to that author, `file_ownership_anomaly` had already put the commit in the report, and it moves up: 3.0 → 4.0 in tiledesk-dashboard (`13aac5a0`), 4.09 → 5.09 in xz (`9f05c27a`)
+
+### Limits
+
+- **The rule was changed after the misses were seen.** The gap was written down from the code on 2026-12-21, before the Megalodon labels were added, and both numbers (30 days, +1.0) already existed in the tool. But the three commits it recovers are the reason it was built next. Read them as a rule gap closed, not as three new tests passed
+- **They sit exactly on 3.0.** Any rise in the threshold loses them, and they are last in their reports
+- **One incident.** All three are Megalodon, from a list its source built by searching author emails. Incidents stay at 3 of 9
+- **A young project is unchanged.** In a history less than 30 days old a first edit has no bonus and every author is a founder
+- **Author dates.** A first edit whose author date is set back into the first month gets no bonus. In a 41-day-old test repository that commit is still reported, on the date gap. Not measured on a real commit
+- **`--since` is tested on a built repository only.** There the first edit inside a window gets no bonus, as before the change. No labelled commit has been scanned with a date window
 
 ## Future Research Topics
 

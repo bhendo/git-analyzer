@@ -149,7 +149,8 @@ pub struct CommitContext<'a> {
     pub sensitive_paths: &'a SensitivePathConfig,
     /// Who edited sensitive files before this commit.
     pub sensitive_history: SensitiveHistory,
-    /// Author time of the earliest commit in the scanned history.
+    /// Author time of the earliest commit in the history. `None` when the
+    /// scan covers a date window and cannot see where the history began.
     pub history_start_ts: Option<i64>,
     /// Tags that point at this commit, when no branch contains it.
     pub off_branch_tags: &'a [String],

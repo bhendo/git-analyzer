@@ -106,6 +106,12 @@ Use bullet lists for simplicity. Older entries can be manually removed when they
 - **Solution**: `unsigned_commit_anomaly` is its own kind, "signing" (ADR-010)
 - **Prevention**: `tests/e2e.rs` plants the shape. Before grouping two signals into one kind, plant a commit that has only those two and check whether the old tool reported it
 
+### 2026-12-22 - The First Edit to a Sensitive Category Got No Outsider Bonus
+- **Issue**: A new identity adding the first workflow a repository ever had scored 2.0 and was not reported, however old the repository. Found in review on 2026-12-21 and then seen on three real Megalodon commits (ISSUE-018)
+- **Root Cause**: `rarity_bonus` returned 0 whenever the category had no earlier edits. The case was written for project setup and had no limit on the project's age
+- **Solution**: The no-bonus case applies in the history's first 30 days only. After that a category's first edit gets the outsider bonus. A scan with `--since` cannot see the history start and keeps the old behaviour
+- **Prevention**: `tests/e2e.rs` plants the commit in a 41-day-old project, a week-old project, and with a backdated author date. A rule that reads the history start needs a `--since` test that checks the weight. The date-window test only checked that the signal fired, so it would have passed a fix that gave the bonus to the first edit inside a window. The weight check was added first and failed until the scanner stopped reporting a history start under `--since`
+
 ## Tips
 
 - Keep descriptions under 2-3 lines

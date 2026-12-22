@@ -140,7 +140,9 @@ Detects commits that modify security-sensitive files or directories.
   - The rarity bonus asks whether the actor is one of the people who normally edit that category **in this repository**, counting only commits made before this one (in `git log` order):
     - +1.0 when the actor made under 5% of the repository's earlier edits in the category, and fewer than 10 of them
     - +0.5 when under 10%, and fewer than 20
-    - 0.0 otherwise, and 0.0 when nobody edited the category before (there are no usual editors to compare with)
+    - 0.0 otherwise
+    - When nobody edited the category before, there are no usual editors to compare with. The commit gets no bonus while the project is being set up, which is the first 30 days after the history's first commit, by author date. After that it gets +1.0, whoever makes it
+    - A scan with `--since` cannot see where the history began, so there a category's first edit gets no bonus
   - Final range: 0.5 to 2.0
 - **Value**: `paths=[...] category=<winning category> prior_edits=<actor's earlier edits> repo_prior_edits=<everyone's earlier edits> files=<matches>`
 - **CLI flags**: `--sensitive-paths` for user-provided patterns file (format: `pattern:category` per line)
@@ -148,7 +150,10 @@ Detects commits that modify security-sensitive files or directories.
   - Categories are ci_cd, credentials, build_script, dependency, editor_task
   - Changed 2026-12-21 (ADR-012). The bonus used to depend on the actor's own rate of touching sensitive files. A new identity whose few commits all touch such files has a high rate, so it got no bonus: the event-stream attacker (7 of 16 commits on `package.json`) and a single-commit bot adding a workflow both scored the minimum
   - The count cap (10 and 20) matters in large repositories, where everyone's share is small: someone with 30 earlier edits knows the files however small their share
-  - Limit: the first edit a category ever gets has no bonus, however old the repository is. A new identity that adds the first workflow or the first `.vscode/tasks.json` to an established repository scores 2.0 with `new_author` and is not reported; where one earlier edit exists the same commit scores 3.0 and is (ISSUE-018, planned)
+  - Changed 2026-12-22 (ISSUE-018). The first edit a category ever got used to have no bonus, however old the repository was. A new identity adding the first workflow to an established repository scored 2.0 with `new_author` and was not reported; where one earlier edit existed the same commit scored 3.0 and was. Three of the seven Megalodon commits in the known-bad test were that case and are now reported at 3.0
+  - Cost of that change: honest first edits get the bonus too, such as a project's first `.travis.yml` or `Dockerfile` added in its second year. At most one commit per category can be a first edit, so at most five per history. Measured on the 21 test histories: 25 commits moved, 4 of them labelled, and two honest commits are newly reported
+  - Limit: a project less than 30 days old has no bonus for a first edit, so a forged identity adding its first workflow scores 1.0 (the Megalodon commit in esp-wiz-toe)
+  - Limit: the age of the project is read from author dates. A first edit whose author date is set back into the project's first month gets no bonus; it is then authored long before it was committed, which `author_committer_time_gap` reads (e2e test)
   - Limit: with `--since`, earlier edits are counted inside the window only, so an author whose edits are older than the window is weighed as an outsider (ISSUE-016, planned)
   - Build files added 2026-12-21 are edited often in C and JavaScript projects. On xz the wider list alone raised the number of commits reaching 3.0 from 165 to 199
 - **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; the xz backdoor's loader was an `.m4` file; PolinRider (2026) planted payloads in `*.config.js` files and `.vscode/tasks.json`; core Anomalicious factor
@@ -439,6 +444,7 @@ These signals require expensive operations or external data:
 - `MIN_COMMITS_FOR_SIGNING_SIGNAL`: 5 - Commits an identity needs before its signing rate is used
 - `OUTSIDER_SHARE`: 0.05, `OUTSIDER_MAX_EDITS`: 10 - Share of a category's earlier edits, and count, below which sensitive_path adds its full rarity bonus
 - `OCCASIONAL_SHARE`: 0.10, `OCCASIONAL_MAX_EDITS`: 20 - The same pair for half the bonus
+- `SETUP_DAYS`: 30 (set to `NEW_AUTHOR_DAYS`) - How long after the history's first commit a category's first edit gets no bonus from sensitive_path
 - `OLDER_THAN_PARENT_TOLERANCE_SECS`: 86,400 - How far before its parent a commit may be dated before commit_older_than_parent fires
 - `LONG_BACKDATE_DAYS`: 30 - From this many days before the parent, commit_older_than_parent weighs 2.5
 - `NEW_AUTHOR_DAYS`: 30 - How long after their first commit an author counts as new
