@@ -81,7 +81,11 @@ mod tests {
             std::process::id()
         ));
         let mut file = fs::File::create(&path).unwrap();
-        writeln!(file, "# Custom bots\ncustom-bot@example.com\n\nother-bot@example.com").unwrap();
+        writeln!(
+            file,
+            "# Custom bots\ncustom-bot@example.com\n\nother-bot@example.com"
+        )
+        .unwrap();
 
         let mut allowlist = CIAllowlist::with_defaults();
         allowlist.extend_from_path(path.to_str().unwrap()).unwrap();

@@ -65,7 +65,7 @@ impl SignalDetector for FirstTimeLargeChangeDetector {
 mod tests {
     use super::*;
     use crate::git_log::GitFileStat;
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits, make_commit};
 
     #[test]
     fn first_time_large_change_detects_outlier() {

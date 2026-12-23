@@ -294,7 +294,11 @@ fn file_is_ignored(path: &str) -> bool {
 /// - zscore >= threshold
 ///
 /// Otherwise returns `None`.
-pub(crate) fn compute_zscore_if_outlier(stats: &Welford, value: f64, threshold: f64) -> Option<f64> {
+pub(crate) fn compute_zscore_if_outlier(
+    stats: &Welford,
+    value: f64,
+    threshold: f64,
+) -> Option<f64> {
     let stddev = stats.stddev().unwrap_or(0.0);
     if stddev <= 0.0 {
         return None;
@@ -370,7 +374,10 @@ impl DetectorRegistry {
 
     /// The kind of evidence each detector provides, by detector name.
     pub fn kinds(&self) -> Vec<(&'static str, SignalKind)> {
-        self.detectors.iter().map(|d| (d.name(), d.kind())).collect()
+        self.detectors
+            .iter()
+            .map(|d| (d.name(), d.kind()))
+            .collect()
     }
 
     /// Filter detectors based on enable/disable lists.
@@ -476,7 +483,11 @@ mod tests {
         let disabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
         let detectors = registry.filtered(&[], &disabled);
 
-        assert_eq!(detectors.len(), 12, "Should have 12 detectors after disabling 2");
+        assert_eq!(
+            detectors.len(),
+            12,
+            "Should have 12 detectors after disabling 2"
+        );
 
         let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
         assert!(!names.contains(&"size_outlier"));
@@ -490,7 +501,11 @@ mod tests {
         let enabled = vec!["size_outlier".to_string(), "off_hours".to_string()];
         let detectors = registry.filtered(&enabled, &[]);
 
-        assert_eq!(detectors.len(), 2, "Should have only 2 detectors when enabling 2");
+        assert_eq!(
+            detectors.len(),
+            2,
+            "Should have only 2 detectors when enabling 2"
+        );
 
         let names: Vec<&str> = detectors.iter().map(|d| d.name()).collect();
         assert!(names.contains(&"size_outlier"));
@@ -510,8 +525,8 @@ mod tests {
         let result = registry.validate_names(&invalid);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.contains(&"fake_signal".to_string()));
-        assert!(err.contains(&"another_fake".to_string()));
+        assert!(err.iter().any(|i| i == "fake_signal"));
+        assert!(err.iter().any(|i| i == "another_fake"));
 
         // Mixed valid and invalid should report only invalid
         let mixed = vec!["size_outlier".to_string(), "fake_signal".to_string()];
@@ -519,13 +534,17 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert_eq!(err.len(), 1);
-        assert!(err.contains(&"fake_signal".to_string()));
+        assert!(err.iter().any(|i| i == "fake_signal"));
     }
 
     #[test]
     fn registry_empty_filters_returns_all() {
         let registry = DetectorRegistry::new();
         let detectors = registry.filtered(&[], &[]);
-        assert_eq!(detectors.len(), 14, "Should return all detectors with empty filters");
+        assert_eq!(
+            detectors.len(),
+            14,
+            "Should return all detectors with empty filters"
+        );
     }
 }

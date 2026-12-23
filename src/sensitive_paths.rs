@@ -62,7 +62,9 @@ impl SensitiveCategory {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|category| category.name() == name)
+        Self::ALL
+            .into_iter()
+            .find(|category| category.name() == name)
     }
 }
 
@@ -76,8 +78,8 @@ pub struct SensitivePattern {
 
 impl SensitivePattern {
     pub fn new(raw: &str, category: SensitiveCategory) -> Result<Self> {
-        let pattern = Pattern::new(raw)
-            .with_context(|| format!("invalid glob pattern: {}", raw))?;
+        let pattern =
+            Pattern::new(raw).with_context(|| format!("invalid glob pattern: {}", raw))?;
         Ok(Self {
             pattern,
             raw: raw.to_string(),
@@ -282,7 +284,9 @@ impl SensitivePathConfig {
                 .unwrap_or(file_path);
             for pattern in &self.patterns {
                 let slot = &mut touched[pattern.category.index()];
-                if !*slot && (pattern.pattern.matches(file_path) || pattern.pattern.matches(file_name)) {
+                if !*slot
+                    && (pattern.pattern.matches(file_path) || pattern.pattern.matches(file_name))
+                {
                     *slot = true;
                 }
             }
@@ -347,7 +351,11 @@ mod tests {
         // Cargo.toml should match dependency pattern
         let matches = config.find_matches("Cargo.toml");
         assert!(!matches.is_empty());
-        assert!(matches.iter().any(|m| m.category == SensitiveCategory::Dependency));
+        assert!(
+            matches
+                .iter()
+                .any(|m| m.category == SensitiveCategory::Dependency)
+        );
     }
 
     #[test]

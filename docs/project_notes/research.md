@@ -41,7 +41,7 @@ This validates our focus on `author_committer_mismatch` and contributor trust si
 
 Based on research:
 
-- Status note (2026-12-18): `file_ownership_anomaly` and `merge_size_outlier` were marked implemented below but never fired in real scans until the fixes logged in `bugs.md` on that date
+- Status note (2026-12-18): `file_ownership_anomaly` and `merge_size_outlier` were marked implemented below but never fired in real scans until they were fixed on that date
 - Since 2026-12-21 a known-bad test exists (`eval/known_bad.py`). It started with nine labelled commits in five histories and was grown the same day to 107 commits in 21 histories from 11 incidents (ISSUE-019). It is a regression test, not a detection rate. See "Known-Bad Test: Before and After" and "Known-Bad Test: Grown Set" below
 
 | Priority | Signal | Status | Research Support |
@@ -317,11 +317,11 @@ Four commits were planted in shapes the labelled set does not contain: two on co
 
 - **Rewritten history**: a commit that copies the author name, author date and subject line of a real commit by a one-time contributor, carries different file changes, and was committed 120 days later under a committer email the repository has never seen. Before: reported, score 4.5. After: reported, position 54 of 151, on `author_committer_mismatch` and `author_committer_time_gap`. Also reported with `--all-branches`: its file changes differ from the commit it imitates, so it is not taken for a copy
   - The first version of the two-kinds rule put those two signals in one kind and held this commit back. They were split into identity and dates the same day (ADR-010)
-  - 12 real xz commits have the same two signals and nothing else, all committed by the maintainer: ten are single-commit contributors' patches applied 1 to 10 weeks later, one waited 16 weeks, and one was authored under the attacker's identity and committed 29 weeks later. What separates the planted commit is that its committer has never committed here; no signal measures that yet
+  - 12 real xz commits have the same two signals and nothing else, all committed by the maintainer: ten are single-commit contributors' patches applied 1 to 10 weeks later, one waited 16 weeks, and one was authored under the attacker's identity and committed 29 weeks later. What separates the planted commit is that its committer has never committed here; no signal measures that yet (planned: #9)
 - **New identity adds a workflow**: a first-ever commit by an unknown identity, adding one file under `.github/workflows/`. Before: score 1.0, rank 717 of 3,208, not reported. After: score 3.0 (`sensitive_path` 2.0 + `new_author` 1.0), reported, among the 21 commits tied at 3.0 at the bottom of a 159-commit report
   - This holds only where the category already has earlier edits. The first workflow ever added to a repository gets no outsider bonus, scores 2.0 and is not reported (ISSUE-018, planned)
     - Fixed 2026-12-22 for histories more than 30 days old; see "Known-Bad Test: First Edit to a Sensitive Category"
-  - It also depends on honest author dates. With the identity's first commit backdated by 60 days the workflow commit scores 2.0 and is not reported (ISSUE-017, planned)
+  - It also depends on honest author dates. With the identity's first commit backdated by 60 days the workflow commit scores 2.0 and is not reported (planned: #8)
 - **Unsigned commit by an unknown committer** (found in review): a four-line commit in the name of an author whose 51 earlier commits are all signed, unsigned, committed by an identity with no commits. Before: reported, score 3.0. The branch as first built: held back, because `author_committer_mismatch` and `unsigned_commit_anomaly` were one kind. After: reported, on identity and signing
 - **Forged look-alike of a real commit** (found in review): on a side branch, a commit with the author, author date, subject, file and line counts of a real two-line workflow change, adding two other lines, committed 60 days later by an identity with no commits. Scanned with `--all-branches`. Before: reported, score 5.55. The branch as first built: taken for a cherry-picked copy, score 0, not reported. After: reported, score 5.05, because copies are now confirmed by content (ADR-011)
 - **What the last two say about this test**: the nine labelled commits and the harness did not catch either. A reviewer reading the code did. The labelled set has no forged copy and no project where authors sign

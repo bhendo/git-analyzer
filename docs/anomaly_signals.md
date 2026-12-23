@@ -154,7 +154,7 @@ Detects commits that modify security-sensitive files or directories.
   - Cost of that change: honest first edits get the bonus too, such as a project's first `.travis.yml` or `Dockerfile` added in its second year. At most one commit per category can be a first edit, so at most five per history. Measured on the 21 test histories: 25 commits moved, 4 of them labelled, and two honest commits are newly reported
   - Limit: a project less than 30 days old has no bonus for a first edit, so a forged identity adding its first workflow scores 1.0 (the Megalodon commit in esp-wiz-toe)
   - Limit: the age of the project is read from author dates. A first edit whose author date is set back into the project's first month gets no bonus; it is then authored long before it was committed, which `author_committer_time_gap` reads (e2e test)
-  - Limit: with `--since`, earlier edits are counted inside the window only, so an author whose edits are older than the window is weighed as an outsider (ISSUE-016, planned)
+  - Limit: with `--since`, earlier edits are counted inside the window only, so an author whose edits are older than the window is weighed as an outsider (planned: #7)
   - Build files added 2026-12-21 are edited often in C and JavaScript projects. On xz the wider list alone raised the number of commits reaching 3.0 from 165 to 199
 - **Research**: Octopus Scanner malware targeted build files; GhostAction targeted workflow files; the xz backdoor's loader was an `.m4` file; PolinRider (2026) planted payloads in `*.config.js` files and `.vscode/tasks.json`; core Anomalicious factor
 
@@ -305,8 +305,8 @@ Adds weight to other evidence when the commit's author first appeared recently (
 - **Notes**:
   - "Author" is the author email after alias resolution. An established person committing under a new address looks new; map the address with `--aliases` if it is known
   - A commit forged under an established identity has that identity's tenure and does not fire
-  - It does not run with `--since`, and a warning says so. A windowed scan sees every author's first commit inside the window, so someone who was quiet until then would look new (ISSUE-016, planned)
-  - Limit: tenure is measured between author dates, which the author sets. An identity can backdate its first commit by 31 days or more and no longer count as new. The backdated commit shows a dates signal, which alone is held back (ISSUE-017, planned)
+  - It does not run with `--since`, and a warning says so. A windowed scan sees every author's first commit inside the window, so someone who was quiet until then would look new (planned: #7)
+  - Limit: tenure is measured between author dates, which the author sets. An identity can backdate its first commit by 31 days or more and no longer count as new. The backdated commit shows a dates signal, which alone is held back (planned: #8)
 - **Research**: the event-stream attacker's malicious commit came 5 days after their first. Anomalicious uses 7 days in its contributor-trust rules (T6)
 
 ## Kinds of evidence and the reporting rule
@@ -357,7 +357,7 @@ With `--all-branches` the same change often appears several times: where it was 
   - It is scored only by signals that read something a copy has of its own and a cherry-pick does not explain: `unsigned_commit_anomaly` (on the committer's signing habit only; whoever made the copy did the signing), `commit_older_than_parent`, `tag_only_commit`
   - `author_committer_mismatch` and `author_committer_time_gap` do not run on it. A different committer and a later commit date are what a cherry-pick is
   - In the report it carries `copy_of` (the original's hash). The original carries `copies` (the copies' hashes)
-- **Why content is compared**: whoever forges a commit chooses its author, dates, subject, files and line counts. Recognising copies by those alone let a forged commit pass as a cherry-pick and lose every signal but three; that was found in review and fixed before the feature was merged (see `bugs.md`, 2026-12-21)
+- **Why content is compared**: whoever forges a commit chooses its author, dates, subject, files and line counts. Recognising copies by those alone let a forged commit pass as a cherry-pick and lose every signal but three; that was found in review and fixed before the feature was merged (ADR-011)
 - **A candidate with other content** is scored in full, as a commit of its own. A backport that was reworded to fit an older branch is in this group
 - **Limit**: a commit with the metadata **and** the exact content of an older commit is a copy whoever made it, so its different committer and later commit date are not scored. Its content is the original's, which is scored
 - **Cost**: one `git diff-tree` and one `git patch-id` process between the passes, over the candidates only
@@ -382,7 +382,7 @@ Every reported commit carries a `signature` object, whether or not any signal fi
 
 #### deletion_ratio_spike
 
-Detects high deletions-to-additions ratio for the actor.
+Detects high deletions-to-additions ratio for the actor (#11).
 
 - **Rationale**: Unusual deletion patterns may indicate data exfiltration prep or sabotage
 - **Trigger**: Ratio threshold or z-score against per-actor history
@@ -390,7 +390,7 @@ Detects high deletions-to-additions ratio for the actor.
 
 #### extension_anomaly
 
-Detects unusual file extensions for the actor.
+Detects unusual file extensions for the actor (#12).
 
 - **Rationale**: Actor who normally edits `.js` files suddenly editing `.sh` or `.yml` is notable
 - **Trigger**: Compare extension distribution to actor baseline
@@ -398,7 +398,7 @@ Detects unusual file extensions for the actor.
 
 #### directory_scatter
 
-Detects unusually high number of top-level directories changed.
+Detects unusually high number of top-level directories changed (#13).
 
 - **Rationale**: Commits touching many unrelated areas may indicate broad unauthorized changes
 - **Trigger**: Z-score against per-actor baseline
@@ -408,7 +408,7 @@ Detects unusually high number of top-level directories changed.
 
 #### rename_copy_spike
 
-Detects mass renames/copies in a single commit.
+Detects mass renames/copies in a single commit (#14).
 
 - **Rationale**: Can be used to obscure malicious changes
 - **Trigger**: Threshold on rename/copy count

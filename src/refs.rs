@@ -32,7 +32,13 @@ fn git(repo: &str, args: &[&str]) -> Result<String> {
 pub fn off_branch_tags(repo: &str) -> Result<HashMap<String, Vec<String>>> {
     let branches = git(
         repo,
-        &["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads", "refs/remotes"],
+        &[
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes",
+        ],
     )?;
     if branches.trim().is_empty() {
         return Ok(HashMap::new());
@@ -41,24 +47,35 @@ pub fn off_branch_tags(repo: &str) -> Result<HashMap<String, Vec<String>>> {
     // "<object> <peeled object, for an annotated tag> <name>"
     let listing = git(
         repo,
-        &["for-each-ref", "--format=%(objectname) %(*objectname) %(refname:short)", "refs/tags"],
+        &[
+            "for-each-ref",
+            "--format=%(objectname) %(*objectname) %(refname:short)",
+            "refs/tags",
+        ],
     )?;
     let mut by_commit: HashMap<String, Vec<String>> = HashMap::new();
     for line in listing.lines() {
         let mut fields = line.splitn(3, ' ');
-        let (Some(object), Some(peeled), Some(name)) = (fields.next(), fields.next(), fields.next())
+        let (Some(object), Some(peeled), Some(name)) =
+            (fields.next(), fields.next(), fields.next())
         else {
             continue;
         };
         let commit = if peeled.is_empty() { object } else { peeled };
-        by_commit.entry(commit.to_string()).or_default().push(name.to_string());
+        by_commit
+            .entry(commit.to_string())
+            .or_default()
+            .push(name.to_string());
     }
     if by_commit.is_empty() {
         return Ok(by_commit);
     }
 
     // Everything tags reach that branches do not. Only tagged commits are kept.
-    let off_branch = git(repo, &["rev-list", "--tags", "--not", "--branches", "--remotes"])?;
+    let off_branch = git(
+        repo,
+        &["rev-list", "--tags", "--not", "--branches", "--remotes"],
+    )?;
     let mut result = HashMap::new();
     for sha in off_branch.lines() {
         if let Some(mut tags) = by_commit.remove(sha.trim()) {

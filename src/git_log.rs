@@ -8,8 +8,7 @@ const RECORD_SEP: u8 = 0x1e;
 const GROUP_SEP: u8 = 0x1d;
 const UNIT_SEP: u8 = 0x1f;
 
-const GIT_LOG_FORMAT: &str =
-    "%x1e%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%aI%x1f%cI%x1f%P%x1f%B%x1d";
+const GIT_LOG_FORMAT: &str = "%x1e%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%aI%x1f%cI%x1f%P%x1f%B%x1d";
 
 #[derive(Debug, Default)]
 pub struct GitPerson {
@@ -189,7 +188,7 @@ fn parse_commit_record(record: &[u8]) -> Result<GitCommit> {
         .map(|value| value.to_string())
         .collect::<Vec<_>>();
     let message = next_field(&mut fields, "message")?;
-    let message = message.trim_end_matches(|c| c == '\n' || c == '\r').to_string();
+    let message = message.trim_end_matches(['\n', '\r']).to_string();
 
     let mut files = Vec::new();
     let mut additions = 0u64;
@@ -280,7 +279,10 @@ pub(crate) fn rename_destination(path: &str) -> String {
     {
         let joined = format!("{}{}{}", &path[..open], new, &path[close + 1..]);
         // An empty side leaves a doubled or leading separator behind.
-        return joined.replace("//", "/").trim_start_matches('/').to_string();
+        return joined
+            .replace("//", "/")
+            .trim_start_matches('/')
+            .to_string();
     }
     match path.split_once(ARROW) {
         Some((_, new)) => new.to_string(),
@@ -302,35 +304,9 @@ mod tests {
     #[test]
     fn parses_commit_with_numstat() {
         let data = [
-            RECORD_SEP,
-            b'a',
-            UNIT_SEP,
-            b'A',
-            UNIT_SEP,
-            b'a',
-            UNIT_SEP,
-            b'C',
-            UNIT_SEP,
-            b'c',
-            UNIT_SEP,
-            b'1',
-            UNIT_SEP,
-            b'2',
-            UNIT_SEP,
-            b'p',
-            UNIT_SEP,
-            b'm',
-            GROUP_SEP,
-            b'\n',
-            b'1',
-            b'\t',
-            b'2',
-            b'\t',
-            b's',
-            b'.',
-            b'r',
-            b's',
-            b'\n',
+            RECORD_SEP, b'a', UNIT_SEP, b'A', UNIT_SEP, b'a', UNIT_SEP, b'C', UNIT_SEP, b'c',
+            UNIT_SEP, b'1', UNIT_SEP, b'2', UNIT_SEP, b'p', UNIT_SEP, b'm', GROUP_SEP, b'\n', b'1',
+            b'\t', b'2', b'\t', b's', b'.', b'r', b's', b'\n',
         ];
 
         let mut stream = GitLogStream::new(Cursor::new(data.to_vec()));
@@ -354,37 +330,9 @@ mod tests {
     #[test]
     fn parses_binary_numstat() {
         let data = [
-            RECORD_SEP,
-            b's',
-            UNIT_SEP,
-            b'a',
-            UNIT_SEP,
-            b'b',
-            UNIT_SEP,
-            b'c',
-            UNIT_SEP,
-            b'd',
-            UNIT_SEP,
-            b'1',
-            UNIT_SEP,
-            b'2',
-            UNIT_SEP,
-            UNIT_SEP,
-            b'm',
-            GROUP_SEP,
-            b'\n',
-            b'-',
-            b'\t',
-            b'-',
-            b'\t',
-            b'b',
-            b'i',
-            b'n',
-            b'.',
-            b'p',
-            b'n',
-            b'g',
-            b'\n',
+            RECORD_SEP, b's', UNIT_SEP, b'a', UNIT_SEP, b'b', UNIT_SEP, b'c', UNIT_SEP, b'd',
+            UNIT_SEP, b'1', UNIT_SEP, b'2', UNIT_SEP, UNIT_SEP, b'm', GROUP_SEP, b'\n', b'-',
+            b'\t', b'-', b'\t', b'b', b'i', b'n', b'.', b'p', b'n', b'g', b'\n',
         ];
 
         let mut stream = GitLogStream::new(Cursor::new(data.to_vec()));
@@ -435,7 +383,10 @@ mod tests {
     #[test]
     fn renamed_file_is_recorded_at_its_new_path() {
         let data = record("0\t0\t{scripts => .github/workflows}/check.yml\n");
-        let commit = GitLogStream::new(Cursor::new(data)).next().unwrap().unwrap();
+        let commit = GitLogStream::new(Cursor::new(data))
+            .next()
+            .unwrap()
+            .unwrap();
 
         assert_eq!(commit.files.len(), 1);
         assert_eq!(commit.files[0].path, ".github/workflows/check.yml");
@@ -446,7 +397,10 @@ mod tests {
     #[test]
     fn unparseable_rows_are_skipped_and_counted() {
         let data = record("3\t1\tsrc/a.rs\nthis is not a numstat row\nx\ty\tz\n-\t-\tbin.dat\n");
-        let commit = GitLogStream::new(Cursor::new(data)).next().unwrap().unwrap();
+        let commit = GitLogStream::new(Cursor::new(data))
+            .next()
+            .unwrap()
+            .unwrap();
 
         assert_eq!(commit.files.len(), 2);
         assert_eq!(commit.files[0].path, "src/a.rs");

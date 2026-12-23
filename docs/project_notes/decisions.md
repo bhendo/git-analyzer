@@ -83,6 +83,8 @@ Each decision should include:
 
 ### ADR-003: Single-Pass Streaming with Delayed Scoring (2026-01-23)
 
+**Not built (as of 2026-12-23):** the scanner still makes the two passes ADR-001 describes. The work is planned in #10
+
 **Context:**
 
 - Target repositories may have millions of commits
@@ -157,7 +159,7 @@ Each decision should include:
 - ✅ Adding new signals becomes declarative (implement trait, register detector)
 - ✅ Each module is testable in isolation
 - ✅ Clear ownership: scanner owns orchestration, signals own detection logic
-- ✅ `CommitSnapshot` enables memory-efficient buffering for PERF-001
+- ✅ `CommitSnapshot` enables memory-efficient buffering for single-pass scanning (#10)
 - ✅ `report.rs` provides natural home for actor aggregation structs
 - ❌ Initial refactoring effort before new features
 - ❌ Slight indirection cost (trait dispatch), negligible for this workload
@@ -379,7 +381,7 @@ See `docs/project_notes/research.md` for full citations.
 - ❌ A patch applied weeks later by a maintainer is still reported
 - ❌ A commit with the metadata and the exact content of an older commit is a copy under `--all-branches` and loses these signals (ADR-011). One that only matches in files and line counts is not
 - ❌ The assignment of signals to kinds is a judgment, tested on five histories and three planted commits. It was wrong twice in one day, each time by grouping two signals that an attack shape has and nothing else has. Before grouping two signals, plant a commit with only those two
-- ❌ A new identity's commit that adds the first file in a sensitive category is not reported (ISSUE-018), and neither is one from an identity whose first commit was backdated (ISSUE-017)
+- ❌ A new identity's commit that adds the first file in a sensitive category is not reported (ISSUE-018), and neither is one from an identity whose first commit was backdated (#8)
   - Revised 2026-12-22: the first of the two is reported in a history more than 30 days old (ISSUE-018, see ADR-012). The second stands
 - ❌ Reports are not comparable with schema `mvp-005` and earlier
 

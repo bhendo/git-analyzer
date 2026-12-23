@@ -10,13 +10,15 @@ use crate::allowlist::CIAllowlist;
 use crate::baseline::{BaselineStats, parse_timestamp};
 use crate::copies::{CopyIndex, Role, Seen, content_fingerprints, copy_key};
 use crate::git_log::{GitCommit, GitLogStream, LogOptions, spawn_git_log};
-use crate::report::{Signal, SuspiciousCommit, Identity, CommitSummary, ActorProfile, ActorCommitRef};
+use crate::report::{
+    ActorCommitRef, ActorProfile, CommitSummary, Identity, Signal, SuspiciousCommit,
+};
 use crate::sensitive_paths::{CategoryCounts, SensitivePathConfig};
-use crate::signature::SignatureProbe;
 use crate::signals::{
     CommitContext, CommitPosition, OWNERSHIP_DIR_DEPTH, SensitiveHistory, SignalDetector,
     SignalKind, extract_directory, non_ignored_size_stats,
 };
+use crate::signature::SignatureProbe;
 
 /// Get the canonical actor key for a commit.
 ///
@@ -155,7 +157,9 @@ impl Scanner {
 
     /// Whether a detector with this name is active in this scan.
     pub fn has_detector(&self, name: &str) -> bool {
-        self.detectors.iter().any(|detector| detector.name() == name)
+        self.detectors
+            .iter()
+            .any(|detector| detector.name() == name)
     }
 
     /// How many kinds of evidence the active detectors can put on one commit.
@@ -222,30 +226,41 @@ impl Scanner {
                 _ => Seen::First,
             };
             if let Seen::Again { newer_was_signed } = seen {
-                self.baselines
-                    .replace_author_signature(actor_key.as_ref(), newer_was_signed, signed);
+                self.baselines.replace_author_signature(
+                    actor_key.as_ref(),
+                    newer_was_signed,
+                    signed,
+                );
                 return Ok(());
             }
             self.baselines
                 .replace_author_signature(actor_key.as_ref(), false, signed);
 
-            self.baselines.update_time(actor_key.as_ref(), &commit.author_time);
-            self.baselines.update_timestamps(actor_key.as_ref(), &commit.author_time);
+            self.baselines
+                .update_time(actor_key.as_ref(), &commit.author_time);
+            self.baselines
+                .update_timestamps(actor_key.as_ref(), &commit.author_time);
             let stats = non_ignored_size_stats(commit);
             if stats.files_changed > 0 {
-                self.baselines
-                    .update_size(actor_key.as_ref(), stats.additions, stats.deletions, stats.files_changed);
+                self.baselines.update_size(
+                    actor_key.as_ref(),
+                    stats.additions,
+                    stats.deletions,
+                    stats.files_changed,
+                );
             }
 
             // Track sensitive path touches, per category
             let touched = self
                 .sensitive_paths
                 .categories_touched(commit.files.iter().map(|f| f.path.as_str()));
-            self.baselines.update_sensitive_touch(actor_key.as_ref(), &touched);
+            self.baselines
+                .update_sensitive_touch(actor_key.as_ref(), &touched);
 
             // Track message length for message anomaly signal
             let msg_len = commit.message.trim().len() as f64;
-            self.baselines.update_message_length(actor_key.as_ref(), msg_len);
+            self.baselines
+                .update_message_length(actor_key.as_ref(), msg_len);
 
             if self.first_commit_window > 0 {
                 let non_ignored_changes = stats.additions + stats.deletions;
@@ -254,7 +269,7 @@ impl Scanner {
                 }
                 let buffer = first_commit_buffers
                     .entry(actor_key.into_owned())
-                    .or_insert_with(VecDeque::new);
+                    .or_default();
                 buffer.push_back(non_ignored_changes);
                 if buffer.len() > self.first_commit_window {
                     buffer.pop_front();
@@ -271,7 +286,11 @@ impl Scanner {
         }
         // The oldest commit inside a date window is not where the history
         // began. Detectors treat an unknown start as no evidence.
-        self.history_start_ts = if opts.since.is_some() { None } else { history_start };
+        self.history_start_ts = if opts.since.is_some() {
+            None
+        } else {
+            history_start
+        };
 
         // Commits that share a key are only candidates. Compare what they
         // change before the scoring pass treats any of them as a copy.
@@ -330,15 +349,17 @@ impl Scanner {
                 pb.set_position(count);
             }
             let actor = actor_key(commit, &self.aliases);
-            let remaining = remaining_by_actor.entry(actor.to_string()).or_insert_with(|| {
-                self.baselines
-                    .actor(actor.as_ref())
-                    .map(|baseline| ActorRemaining {
-                        commits: baseline.total_commits(),
-                        sensitive: baseline.sensitive_touches,
-                    })
-                    .unwrap_or_default()
-            });
+            let remaining = remaining_by_actor
+                .entry(actor.to_string())
+                .or_insert_with(|| {
+                    self.baselines
+                        .actor(actor.as_ref())
+                        .map(|baseline| ActorRemaining {
+                            commits: baseline.total_commits(),
+                            sensitive: baseline.sensitive_touches,
+                        })
+                        .unwrap_or_default()
+                });
             let touched = self
                 .sensitive_paths
                 .categories_touched(commit.files.iter().map(|f| f.path.as_str()));
@@ -380,21 +401,22 @@ impl Scanner {
                 },
                 is_copy,
             };
-            let Scored { score, signals, kinds } = self.score_commit(commit, &position);
+            let Scored {
+                score,
+                signals,
+                kinds,
+            } = self.score_commit(commit, &position);
             if score >= threshold && kinds.len() < min_signal_kinds {
                 held_back += 1;
             } else if score >= threshold {
                 suspicious_total += 1;
-                let mut entry =
-                    self.build_suspicious_commit(commit, score, signals.clone(), kinds);
+                let mut entry = self.build_suspicious_commit(commit, score, signals.clone(), kinds);
                 entry.copy_of = copy_of;
                 entry.copies = copies;
                 insert_top_suspicious(&mut suspicious, entry, top);
 
                 // Aggregate by actor
-                let agg = actor_aggregations
-                    .entry(actor.to_string())
-                    .or_default();
+                let agg = actor_aggregations.entry(actor.to_string()).or_default();
                 agg.total_score += score;
                 if score > agg.max_commit_score {
                     agg.max_commit_score = score;
@@ -404,14 +426,22 @@ impl Scanner {
                 // Count signal types
                 let mut signal_types = Vec::new();
                 for signal in &signals {
-                    *agg.signal_counts.entry(signal.signal_type.clone()).or_insert(0) += 1;
+                    *agg.signal_counts
+                        .entry(signal.signal_type.clone())
+                        .or_insert(0) += 1;
                     signal_types.push(signal.signal_type.clone());
                 }
 
                 // Track top commits for this actor
-                agg.top_commits.push((score, commit.sha.clone(), commit.author_time.clone(), signal_types));
+                agg.top_commits.push((
+                    score,
+                    commit.sha.clone(),
+                    commit.author_time.clone(),
+                    signal_types,
+                ));
                 if agg.top_commits.len() > actor_top_commits {
-                    agg.top_commits.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                    agg.top_commits
+                        .sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
                     agg.top_commits.truncate(actor_top_commits);
                 }
             }
@@ -426,7 +456,9 @@ impl Scanner {
         })?;
 
         suspicious.sort_by(|a, b| {
-            b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal)
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
 
         Ok(ScanResult {
@@ -493,7 +525,11 @@ impl Scanner {
 
         // An empty float sum is -0.0, which would print as "-0.0" in the report.
         let score = signals.iter().map(|signal| signal.weight).sum::<f64>() + 0.0;
-        Scored { score, signals, kinds }
+        Scored {
+            score,
+            signals,
+            kinds,
+        }
     }
 
     /// Build a SuspiciousCommit from a GitCommit with score and signals.
@@ -544,10 +580,12 @@ impl Scanner {
             .into_iter()
             .map(|(canonical_email, mut agg)| {
                 // Sort top commits by score descending
-                agg.top_commits.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                agg.top_commits
+                    .sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
                 // Get total commits and timestamps from baseline
-                let (total_commits, first_seen, last_seen) = self.baselines
+                let (total_commits, first_seen, last_seen) = self
+                    .baselines
                     .actor(&canonical_email)
                     .map(|b| {
                         (
@@ -562,7 +600,8 @@ impl Scanner {
                 let email_aliases = self.aliases.aliases_for(&canonical_email);
 
                 // Convert top commits to ActorCommitRef
-                let top_commits: Vec<ActorCommitRef> = agg.top_commits
+                let top_commits: Vec<ActorCommitRef> = agg
+                    .top_commits
                     .into_iter()
                     .map(|(score, sha, ts, signal_types)| ActorCommitRef {
                         sha,
@@ -591,13 +630,17 @@ impl Scanner {
         match ranking {
             "max_commit_score" => {
                 profiles.sort_by(|a, b| {
-                    b.max_commit_score.partial_cmp(&a.max_commit_score).unwrap_or(std::cmp::Ordering::Equal)
+                    b.max_commit_score
+                        .partial_cmp(&a.max_commit_score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
                 });
             }
             _ => {
                 // Default: total_score
                 profiles.sort_by(|a, b| {
-                    b.total_score.partial_cmp(&a.total_score).unwrap_or(std::cmp::Ordering::Equal)
+                    b.total_score
+                        .partial_cmp(&a.total_score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
                 });
             }
         }
@@ -622,8 +665,8 @@ where
     let mut child = spawn_git_log(opts)?;
     let stdout = child.stdout.take().context("git log missing stdout")?;
     let mut probe = SignatureProbe::spawn(opts.repo)?;
-    let mut stream = GitLogStream::new(BufReader::new(stdout));
-    while let Some(commit) = stream.next() {
+    let stream = GitLogStream::new(BufReader::new(stdout));
+    for commit in stream {
         let mut commit = commit?;
         commit.signature = probe.lookup(&commit.sha)?;
         if parent_dates {
@@ -664,7 +707,9 @@ fn insert_top_suspicious(
     suspicious.push(entry);
     if suspicious.len() > top {
         suspicious.sort_by(|a, b| {
-            b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal)
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
         suspicious.truncate(top);
     }

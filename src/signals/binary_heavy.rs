@@ -66,7 +66,7 @@ impl SignalDetector for BinaryHeavyDetector {
 mod tests {
     use super::*;
     use crate::signals::test_helpers::{
-        make_baseline_with_commits, make_commit_with_binary_files, TestFixture,
+        TestFixture, make_baseline_with_commits, make_commit_with_binary_files,
     };
 
     #[test]

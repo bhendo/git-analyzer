@@ -57,7 +57,7 @@ impl SignalDetector for SizeOutlierDetector {
 mod tests {
     use super::*;
     use crate::signals::test_helpers::{
-        make_baseline_with_commits, make_commit, make_merge_commit, TestFixture,
+        TestFixture, make_baseline_with_commits, make_commit, make_merge_commit,
     };
 
     #[test]
@@ -128,7 +128,11 @@ mod tests {
 
         let signals = SizeOutlierDetector.detect(&ctx, &baseline);
 
-        assert_eq!(signals.len(), 1, "one signal per commit, not one per metric");
+        assert_eq!(
+            signals.len(),
+            1,
+            "one signal per commit, not one per metric"
+        );
         let signal = &signals[0];
         assert!(signal.value.contains("additions=5000"));
         assert!(signal.value.contains("deletions=4000"));

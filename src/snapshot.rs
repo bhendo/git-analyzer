@@ -1,7 +1,7 @@
 use crate::git_log::GitCommit;
 
 /// Lightweight commit representation for buffering during scans.
-/// Designed for single-pass scanning (PERF-001).
+/// Designed for single-pass scanning (issue #10).
 #[allow(dead_code)]
 pub struct CommitSnapshot {
     pub sha: String,
@@ -34,7 +34,7 @@ impl CommitSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git_log::{GitPerson, GitFileStat};
+    use crate::git_log::{GitFileStat, GitPerson};
 
     #[test]
     fn creates_snapshot_from_commit() {

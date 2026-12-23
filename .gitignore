@@ -2,3 +2,8 @@
 
 # Scan reports hold names and emails from the scanned repository
 /*.json
+
+# Claude Code
+.claude/worktrees
+.claude/settings.local.json
+CLAUDE.local.md

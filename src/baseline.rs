@@ -98,27 +98,15 @@ pub struct BaselineStats {
 }
 
 impl BaselineStats {
-    pub fn update_size(
-        &mut self,
-        actor: &str,
-        additions: u64,
-        deletions: u64,
-        files_changed: u64,
-    ) {
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+    pub fn update_size(&mut self, actor: &str, additions: u64, deletions: u64, files_changed: u64) {
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         baseline.size.additions.update(additions as f64);
         baseline.size.deletions.update(deletions as f64);
         baseline.size.files_changed.update(files_changed as f64);
     }
 
     pub fn update_time(&mut self, actor: &str, author_time: &str) {
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         if let Some(hour) = parse_hour(author_time) {
             baseline.hourly_histogram[hour] += 1;
         }
@@ -150,10 +138,7 @@ impl BaselineStats {
         if !touched.contains(&true) {
             return;
         }
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         for (index, hit) in touched.iter().enumerate() {
             if *hit {
                 baseline.sensitive_touches[index] += 1;
@@ -175,10 +160,7 @@ impl BaselineStats {
         if dir.is_empty() {
             return;
         }
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         match baseline.dir_first_touch.get_mut(dir) {
             Some(existing) => {
                 if existing != sha {
@@ -198,10 +180,7 @@ impl BaselineStats {
     #[cfg(test)]
     pub fn update_signing(&mut self, actor: &str, committer: &str, signed: bool) {
         if signed {
-            let baseline = self
-                .actors
-                .entry(actor.to_string())
-                .or_insert_with(ActorBaseline::default);
+            let baseline = self.actors.entry(actor.to_string()).or_default();
             baseline.signed_commits += 1;
         }
         let count = self
@@ -236,10 +215,7 @@ impl BaselineStats {
         if was_signed == is_signed {
             return;
         }
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         if is_signed {
             baseline.signed_commits += 1;
         } else {
@@ -257,10 +233,7 @@ impl BaselineStats {
 
     /// Update first_seen and last_seen timestamps for an actor.
     pub fn update_timestamps(&mut self, actor: &str, author_time: &str) {
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
 
         let new_ts = parse_timestamp(author_time);
 
@@ -270,15 +243,15 @@ impl BaselineStats {
                 baseline.last_seen = Some(author_time.to_string());
             }
             (Some(first), Some(last), Some(new)) => {
-                if let Some(first_ts) = parse_timestamp(first) {
-                    if new < first_ts {
-                        baseline.first_seen = Some(author_time.to_string());
-                    }
+                if let Some(first_ts) = parse_timestamp(first)
+                    && new < first_ts
+                {
+                    baseline.first_seen = Some(author_time.to_string());
                 }
-                if let Some(last_ts) = parse_timestamp(last) {
-                    if new > last_ts {
-                        baseline.last_seen = Some(author_time.to_string());
-                    }
+                if let Some(last_ts) = parse_timestamp(last)
+                    && new > last_ts
+                {
+                    baseline.last_seen = Some(author_time.to_string());
                 }
             }
             _ => {}
@@ -292,10 +265,7 @@ impl BaselineStats {
 
     /// Update message length statistics for an actor.
     pub fn update_message_length(&mut self, actor: &str, length: f64) {
-        let baseline = self
-            .actors
-            .entry(actor.to_string())
-            .or_insert_with(ActorBaseline::default);
+        let baseline = self.actors.entry(actor.to_string()).or_default();
         baseline.message_length.update(length);
     }
 }
@@ -371,7 +341,10 @@ mod tests {
         assert_eq!(stats.actor("author@x").unwrap().signed_commits, 2);
         assert_eq!(
             stats.committer_signing("web@host"),
-            SigningCount { signed: 2, total: 2 }
+            SigningCount {
+                signed: 2,
+                total: 2
+            }
         );
         assert_eq!(stats.committer_signing("author@x").rate(), 0.0);
         assert_eq!(stats.committer_signing("nobody@x"), SigningCount::default());

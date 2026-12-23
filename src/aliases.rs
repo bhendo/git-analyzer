@@ -13,7 +13,8 @@ impl AliasMap {
             return Ok(Self::default());
         };
 
-        let contents = fs::read_to_string(path).with_context(|| format!("failed to read aliases file: {path}"))?;
+        let contents = fs::read_to_string(path)
+            .with_context(|| format!("failed to read aliases file: {path}"))?;
         let mut map = HashMap::new();
 
         for (index, line) in contents.lines().enumerate() {
@@ -21,13 +22,16 @@ impl AliasMap {
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
-            let (alias, canonical) = trimmed
-                .split_once('=')
-                .with_context(|| format!("invalid alias line {}: expected alias=canonical", index + 1))?;
+            let (alias, canonical) = trimmed.split_once('=').with_context(|| {
+                format!("invalid alias line {}: expected alias=canonical", index + 1)
+            })?;
             let alias = alias.trim();
             let canonical = canonical.trim();
             if alias.is_empty() || canonical.is_empty() {
-                bail!("invalid alias line {}: alias and canonical email must be non-empty", index + 1);
+                bail!(
+                    "invalid alias line {}: alias and canonical email must be non-empty",
+                    index + 1
+                );
             }
             map.insert(alias.to_string(), canonical.to_string());
         }
@@ -64,12 +68,14 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "aliases-test-{}-{nonce}.txt",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("aliases-test-{}-{nonce}.txt", std::process::id()));
         let mut file = fs::File::create(&path).unwrap();
-        writeln!(file, "a@old.com=a@new.com\n# comment\n\nb@old.com=b@new.com").unwrap();
+        writeln!(
+            file,
+            "a@old.com=a@new.com\n# comment\n\nb@old.com=b@new.com"
+        )
+        .unwrap();
 
         let aliases = AliasMap::from_path(Some(path.to_str().unwrap())).unwrap();
         assert_eq!(aliases.canonical_email("a@old.com"), "a@new.com");
