@@ -52,16 +52,18 @@ impl SignalDetector for TagOnlyCommitDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits, make_commit};
 
     #[test]
     fn a_commit_no_tag_singles_out_is_normal() {
         let commit = make_commit(10, 5, 1, 14);
         let fixture = TestFixture::new();
         let ctx = fixture.context(&commit);
-        assert!(TagOnlyCommitDetector
-            .detect(&ctx, &make_baseline_with_commits(10, 14))
-            .is_empty());
+        assert!(
+            TagOnlyCommitDetector
+                .detect(&ctx, &make_baseline_with_commits(10, 14))
+                .is_empty()
+        );
     }
 
     #[test]

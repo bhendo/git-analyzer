@@ -34,7 +34,7 @@ impl CommitSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git_log::{GitPerson, GitFileStat};
+    use crate::git_log::{GitFileStat, GitPerson};
 
     #[test]
     fn creates_snapshot_from_commit() {

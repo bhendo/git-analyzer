@@ -6,7 +6,7 @@ use crate::baseline::{ActorBaseline, BaselineStats};
 use crate::git_log::{GitCommit, GitFileStat, GitPerson};
 use crate::sensitive_paths::SensitivePathConfig;
 
-use super::{non_ignored_size_stats, CommitContext, SensitiveHistory};
+use super::{CommitContext, SensitiveHistory, non_ignored_size_stats};
 
 /// A test fixture that holds common test dependencies and provides
 /// convenient methods for creating test contexts.
@@ -109,8 +109,20 @@ pub fn distribute_file_stats(additions: u64, deletions: u64, files: usize) -> Ve
 
     (0..files)
         .map(|i| {
-            let add = base_add + if rem_add > 0 { rem_add -= 1; 1 } else { 0 };
-            let del = base_del + if rem_del > 0 { rem_del -= 1; 1 } else { 0 };
+            let add = base_add
+                + if rem_add > 0 {
+                    rem_add -= 1;
+                    1
+                } else {
+                    0
+                };
+            let del = base_del
+                + if rem_del > 0 {
+                    rem_del -= 1;
+                    1
+                } else {
+                    0
+                };
             GitFileStat {
                 additions: Some(add),
                 deletions: Some(del),

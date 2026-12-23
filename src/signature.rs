@@ -238,14 +238,18 @@ fn issuer_subpackets(area: &[u8]) -> (Option<String>, Option<String>) {
         let Some(first) = reader.u8() else { break };
         let length = match first as usize {
             n @ 0..=191 => Some(n),
-            n @ 192..=254 => reader.u8().map(|second| ((n - 192) << 8) + second as usize + 192),
+            n @ 192..=254 => reader
+                .u8()
+                .map(|second| ((n - 192) << 8) + second as usize + 192),
             _ => reader.u32().map(|n| n as usize),
         };
         let Some(length) = length else { break };
         if length == 0 {
             break;
         }
-        let Some(packet) = reader.take(length) else { break };
+        let Some(packet) = reader.take(length) else {
+            break;
+        };
         let kind = packet[0] & 0x7f;
         let data = &packet[1..];
         match kind {

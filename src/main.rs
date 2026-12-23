@@ -1,19 +1,19 @@
 use clap::{Parser, Subcommand};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-mod git_log;
-mod baseline;
-mod copies;
-mod refs;
 mod aliases;
 mod allowlist;
+mod baseline;
+mod copies;
+mod git_log;
 mod progress;
+mod refs;
 mod report;
+mod scanner;
 mod sensitive_paths;
 mod signals;
 mod signature;
 mod snapshot;
-mod scanner;
 
 use aliases::AliasMap;
 use allowlist::CIAllowlist;
@@ -244,7 +244,8 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
     }
 
     // Scan for suspicious commits (second pass)
-    let progress_bar = progress::create_progress_bar(scanned_commits, "Scanning commits", args.no_progress);
+    let progress_bar =
+        progress::create_progress_bar(scanned_commits, "Scanning commits", args.no_progress);
     let scan_result = scanner.scan_suspicious(
         &log_options,
         args.threshold,

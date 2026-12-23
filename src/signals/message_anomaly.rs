@@ -105,7 +105,9 @@ impl SignalDetector for MessageAnomalyDetector {
 fn is_generic_message(msg_lower: &str) -> bool {
     // Get first word/token
     let first_word = msg_lower.split_whitespace().next().unwrap_or("");
-    GENERIC_PATTERNS.iter().any(|pattern| first_word == *pattern)
+    GENERIC_PATTERNS
+        .iter()
+        .any(|pattern| first_word == *pattern)
 }
 
 /// Check if the commit is considered "large" based on size metrics.
@@ -117,7 +119,11 @@ fn is_large_commit(ctx: &CommitContext, baseline: &ActorBaseline) -> bool {
 }
 
 /// Check if the message length deviates significantly from actor's baseline.
-fn check_length_deviation(msg_len: usize, message: &str, baseline: &ActorBaseline) -> Option<Signal> {
+fn check_length_deviation(
+    msg_len: usize,
+    message: &str,
+    baseline: &ActorBaseline,
+) -> Option<Signal> {
     // Need minimum commits to establish baseline
     if baseline.total_commits() < MIN_COMMITS_FOR_LENGTH_SIGNAL {
         return None;
@@ -171,7 +177,7 @@ fn truncate_message(message: &str, max_len: usize) -> String {
 mod tests {
     use super::*;
     use crate::git_log::{GitCommit, GitFileStat, GitPerson};
-    use crate::signals::test_helpers::{make_baseline_with_commits, TestFixture};
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits};
 
     fn make_commit_with_message(
         message: &str,
@@ -258,12 +264,8 @@ mod tests {
     #[test]
     fn normal_message_no_signal() {
         let baseline = make_baseline_with_commits(30, 14);
-        let commit = make_commit_with_message(
-            "Add user authentication with OAuth2 support",
-            100,
-            50,
-            5,
-        );
+        let commit =
+            make_commit_with_message("Add user authentication with OAuth2 support", 100, 50, 5);
         let fixture = TestFixture::new();
         let ctx = fixture.context(&commit);
 

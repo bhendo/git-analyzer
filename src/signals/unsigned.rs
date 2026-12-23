@@ -94,7 +94,9 @@ fn normally_signs(count: SigningCount) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit_with_emails, TestFixture};
+    use crate::signals::test_helpers::{
+        TestFixture, make_baseline_with_commits, make_commit_with_emails,
+    };
     use crate::signature::{SignatureInfo, SignatureKind};
 
     const AUTHOR: &str = "dev@example.com";
@@ -200,7 +202,11 @@ mod tests {
         assert_eq!(UnsignedCommitAnomalyDetector.detect(&ctx, &author).len(), 1);
 
         ctx.is_copy = true;
-        assert!(UnsignedCommitAnomalyDetector.detect(&ctx, &author).is_empty());
+        assert!(
+            UnsignedCommitAnomalyDetector
+                .detect(&ctx, &author)
+                .is_empty()
+        );
 
         // A copy made by someone who does sign is still worth a look.
         let fixture = fixture_with_committer(PICKER, 30, 30);

@@ -98,13 +98,7 @@ pub struct BaselineStats {
 }
 
 impl BaselineStats {
-    pub fn update_size(
-        &mut self,
-        actor: &str,
-        additions: u64,
-        deletions: u64,
-        files_changed: u64,
-    ) {
+    pub fn update_size(&mut self, actor: &str, additions: u64, deletions: u64, files_changed: u64) {
         let baseline = self
             .actors
             .entry(actor.to_string())
@@ -371,7 +365,10 @@ mod tests {
         assert_eq!(stats.actor("author@x").unwrap().signed_commits, 2);
         assert_eq!(
             stats.committer_signing("web@host"),
-            SigningCount { signed: 2, total: 2 }
+            SigningCount {
+                signed: 2,
+                total: 2
+            }
         );
         assert_eq!(stats.committer_signing("author@x").rate(), 0.0);
         assert_eq!(stats.committer_signing("nobody@x"), SigningCount::default());

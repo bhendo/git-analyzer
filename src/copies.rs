@@ -14,13 +14,13 @@
 //! each group have their content compared, and only a commit that changes
 //! exactly what an older one in its group changes is a copy.
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 
 use crate::git_log::GitCommit;
 
@@ -43,7 +43,13 @@ pub fn copy_key(commit: &GitCommit) -> Option<u64> {
     commit.author.name.hash(&mut hasher);
     commit.author.email.hash(&mut hasher);
     commit.author_time.hash(&mut hasher);
-    commit.message.lines().next().unwrap_or("").trim().hash(&mut hasher);
+    commit
+        .message
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .hash(&mut hasher);
 
     let mut files: Vec<_> = commit
         .files
@@ -354,11 +360,15 @@ mod tests {
         assert_eq!(index.record(7, "pick-2", false), Seen::First);
         assert_eq!(
             index.record(7, "pick-1", true),
-            Seen::Again { newer_was_signed: false }
+            Seen::Again {
+                newer_was_signed: false
+            }
         );
         assert_eq!(
             index.record(7, "original", true),
-            Seen::Again { newer_was_signed: true }
+            Seen::Again {
+                newer_was_signed: true
+            }
         );
         assert_eq!(index.record(8, "unrelated", false), Seen::First);
 

@@ -75,7 +75,7 @@ impl SignalDetector for AuthorCommitterMismatchDetector {
 mod tests {
     use super::*;
     use crate::signals::test_helpers::{
-        make_baseline_with_commits, make_commit_with_emails, TestFixture,
+        TestFixture, make_baseline_with_commits, make_commit_with_emails,
     };
 
     #[test]

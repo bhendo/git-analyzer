@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::baseline::ActorBaseline;
 use crate::report::Signal;
 
-use super::{extract_directory, CommitContext, SignalDetector, SignalKind};
+use super::{CommitContext, SignalDetector, SignalKind, extract_directory};
 
 pub const OWNERSHIP_DIR_DEPTH: usize = 2;
 pub const UNFAMILIAR_THRESHOLD: f64 = 0.5;
@@ -115,7 +115,7 @@ impl SignalDetector for FileOwnershipAnomalyDetector {
 mod tests {
     use super::*;
     use crate::signals::test_helpers::{
-        make_baseline_with_directories, make_commit_with_paths, TestFixture,
+        TestFixture, make_baseline_with_directories, make_commit_with_paths,
     };
 
     #[test]

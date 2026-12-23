@@ -1,6 +1,6 @@
 //! Author-committer time gap detection for suspicious timestamp patterns.
 
-use crate::baseline::{parse_timestamp, ActorBaseline};
+use crate::baseline::{ActorBaseline, parse_timestamp};
 use crate::report::Signal;
 
 use super::{CommitContext, SignalDetector, SignalKind};
@@ -55,7 +55,7 @@ impl SignalDetector for AuthorCommitterTimeGapDetector {
 mod tests {
     use super::*;
     use crate::signals::test_helpers::{
-        make_baseline_with_commits, make_commit_with_time_gap, TestFixture,
+        TestFixture, make_baseline_with_commits, make_commit_with_time_gap,
     };
 
     #[test]

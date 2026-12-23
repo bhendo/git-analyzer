@@ -72,11 +72,11 @@ impl SignalDetector for MergeSizeOutlierDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::signals::SignalDetector;
     use crate::signals::size_outlier::SizeOutlierDetector;
     use crate::signals::test_helpers::{
-        make_baseline_with_commits, make_commit, make_merge_commit, TestFixture,
+        TestFixture, make_baseline_with_commits, make_commit, make_merge_commit,
     };
-    use crate::signals::SignalDetector;
 
     #[test]
     fn merge_size_outlier_detects_large_merge() {

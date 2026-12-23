@@ -1,6 +1,6 @@
 //! Off-hours commit detection for unusual commit times.
 
-use crate::baseline::{parse_hour, ActorBaseline};
+use crate::baseline::{ActorBaseline, parse_hour};
 use crate::report::Signal;
 
 use super::{CommitContext, SignalDetector, SignalKind};
@@ -50,7 +50,7 @@ impl SignalDetector for OffHoursDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits, make_commit};
 
     #[test]
     fn off_hours_detects_unusual_time() {

@@ -1,6 +1,6 @@
 //! Sensitive path detection for security-critical file modifications.
 
-use crate::baseline::{parse_timestamp, ActorBaseline};
+use crate::baseline::{ActorBaseline, parse_timestamp};
 use crate::report::Signal;
 use crate::sensitive_paths::SensitiveCategory;
 
@@ -140,8 +140,8 @@ impl SignalDetector for SensitivePathDetector {
 mod tests {
     use super::*;
     use crate::git_log::{GitCommit, GitFileStat};
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
     use crate::signals::SensitiveHistory;
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits, make_commit};
 
     fn commit_touching(paths: &[&str]) -> GitCommit {
         let mut commit = make_commit(100, 50, 1, 14);
@@ -195,7 +195,10 @@ mod tests {
         let commit = commit_touching(&[".github/workflows/ci.yml"]);
         // Others made all 40 earlier CI edits.
         let weight = weight_of(&commit, history(SensitiveCategory::CiCd, 0, 40)).unwrap();
-        assert!((weight - 2.0).abs() < 0.01, "base 1.0 + bonus 1.0, got {weight}");
+        assert!(
+            (weight - 2.0).abs() < 0.01,
+            "base 1.0 + bonus 1.0, got {weight}"
+        );
     }
 
     #[test]
@@ -203,7 +206,10 @@ mod tests {
         let commit = commit_touching(&["Cargo.toml"]);
         // 3 of 40 earlier dependency edits: 7.5% of them.
         let weight = weight_of(&commit, history(SensitiveCategory::Dependency, 3, 40)).unwrap();
-        assert!((weight - 1.0).abs() < 0.01, "base 0.5 + bonus 0.5, got {weight}");
+        assert!(
+            (weight - 1.0).abs() < 0.01,
+            "base 0.5 + bonus 0.5, got {weight}"
+        );
     }
 
     #[test]
@@ -220,7 +226,10 @@ mod tests {
         // rate is high, which used to cancel the bonus.
         let commit = commit_touching(&["package.json"]);
         let weight = weight_of(&commit, history(SensitiveCategory::Dependency, 2, 129)).unwrap();
-        assert!((weight - 1.5).abs() < 0.01, "base 0.5 + bonus 1.0, got {weight}");
+        assert!(
+            (weight - 1.5).abs() < 0.01,
+            "base 0.5 + bonus 1.0, got {weight}"
+        );
     }
 
     #[test]
@@ -243,11 +252,17 @@ mod tests {
         let commit = commit_touching(&[".github/workflows/ci.yml"]);
         let start = Some(COMMIT_TS - 900 * DAY);
         let weight = weight_in_history(&commit, SensitiveHistory::default(), start).unwrap();
-        assert!((weight - 2.0).abs() < 0.01, "base 1.0 + bonus 1.0, got {weight}");
+        assert!(
+            (weight - 2.0).abs() < 0.01,
+            "base 1.0 + bonus 1.0, got {weight}"
+        );
 
         let start = Some(COMMIT_TS - 31 * DAY);
         let weight = weight_in_history(&commit, SensitiveHistory::default(), start).unwrap();
-        assert!((weight - 2.0).abs() < 0.01, "base 1.0 + bonus 1.0, got {weight}");
+        assert!(
+            (weight - 2.0).abs() < 0.01,
+            "base 1.0 + bonus 1.0, got {weight}"
+        );
     }
 
     #[test]
@@ -293,8 +308,16 @@ mod tests {
 
         assert_eq!(signals.len(), 1);
         assert!((signals[0].weight - 2.0).abs() < 0.01);
-        assert!(signals[0].value.contains("category=ci_cd"), "{}", signals[0].value);
-        assert!(signals[0].value.contains("prior_edits=0 repo_prior_edits=25"));
+        assert!(
+            signals[0].value.contains("category=ci_cd"),
+            "{}",
+            signals[0].value
+        );
+        assert!(
+            signals[0]
+                .value
+                .contains("prior_edits=0 repo_prior_edits=25")
+        );
         assert!(signals[0].value.contains("package.json(package.json)"));
     }
 

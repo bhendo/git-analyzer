@@ -1,6 +1,6 @@
 //! New-author context: other evidence on a commit from a recent arrival.
 
-use crate::baseline::{parse_timestamp, ActorBaseline};
+use crate::baseline::{ActorBaseline, parse_timestamp};
 use crate::report::Signal;
 
 use super::{CommitContext, SignalDetector, SignalKind};
@@ -76,7 +76,11 @@ impl SignalDetector for NewAuthorDetector {
         if !(0.0..=NEW_AUTHOR_DAYS).contains(&days) {
             return vec![];
         }
-        let weight = if days <= VERY_NEW_AUTHOR_DAYS { 1.0 } else { 0.5 };
+        let weight = if days <= VERY_NEW_AUTHOR_DAYS {
+            1.0
+        } else {
+            0.5
+        };
 
         vec![Signal {
             signal_type: "new_author".to_string(),
@@ -93,7 +97,7 @@ impl SignalDetector for NewAuthorDetector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signals::test_helpers::{make_baseline_with_commits, make_commit, TestFixture};
+    use crate::signals::test_helpers::{TestFixture, make_baseline_with_commits, make_commit};
 
     const DAY: i64 = 86_400;
     /// 2024-01-01T14:00:00Z, the author time `make_commit(.., 14)` uses.
@@ -115,7 +119,10 @@ mod tests {
         let signals = signals_for("2023-12-27T14:00:00Z", Some(COMMIT_TS - 900 * DAY));
         assert_eq!(signals.len(), 1);
         assert_eq!(signals[0].weight, 1.0);
-        assert_eq!(signals[0].value, "days_since_first_commit=5.0 earlier_commits=3");
+        assert_eq!(
+            signals[0].value,
+            "days_since_first_commit=5.0 earlier_commits=3"
+        );
     }
 
     #[test]
