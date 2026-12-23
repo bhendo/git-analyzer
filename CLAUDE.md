@@ -29,7 +29,7 @@ When debugging, instrument with logging before attempting a fix, and confirm the
 
 ## Workflow Specifics
 
-- **Gate:** `make check` (format check, clippy with warnings as errors, unit and end-to-end tests, on stable Rust). There is no CI yet, so nothing else runs it
+- **Gate:** `make check` (format check, clippy with warnings as errors, unit and end-to-end tests, on stable Rust). CI runs the same command on every PR and on every push to `main` (`.github/workflows/check.yml`)
 - **Merge policy:** this project explains its scoring changes in PRs, so the merge commit has to carry that text. The repo is public, which lets GitHub's free plan enforce the ruleset. See the [merge policy](https://github.com/bhendo/claude-plugins/blob/main/plugins/dev-workflow/docs/merge-policy.md)
 - **Public repo:** commit no secrets or private notes, and no scan report or finding about a private repository. Reports hold names and emails
 - **Known-bad repositories:** clone them bare and read them through git and the analyzer only. Never check one out, build it, or open its files (`key_facts.md`, "Known-Bad Evaluation")
