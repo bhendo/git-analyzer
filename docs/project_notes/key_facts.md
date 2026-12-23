@@ -60,6 +60,11 @@ Use bullet lists for simplicity and easy scanning.
 - Group related information together
 - Mark deprecated items clearly with dates
 
+### Old Ticket IDs
+
+- IDs like ISSUE-018, SIG-017 and PERF-001 in the notes and in commit messages come from a work log kept until 2026-12-23. Read it with `git show fac0078:docs/project_notes/issues.md`; the bug log is `bugs.md` beside it
+- Its open items are GitHub issues now: ISSUE-016 is #7, ISSUE-017 is #8, ISSUE-020 is #9, PERF-001 is #10, and SIG-013 to SIG-016 are #11 to #14
+
 ### CLI Flags
 
 **Scan command flags:**
@@ -151,7 +156,7 @@ The signals code lives in `src/signals/` as a module directory (see ADR-007):
 3. Add `pub use new_signal::NewSignalDetector;` to re-exports
 4. Register in `default_detectors()` function
 5. Update the detector counts in the registry tests in `src/signals/mod.rs`
-6. Add a case to `tests/e2e.rs` so the signal is exercised through both scanner passes
+6. Add a case to `tests/e2e.rs` so the signal is exercised through both scanner passes. Unit tests build baselines by hand, including ones the scanner never produces: two signals passed theirs and fired on no real commit
 7. Run `uv run eval/known_bad.py run` before and after, and compare the two (see "Known-Bad Evaluation")
 
 ### Other Source Files (updated 2026-12-18)
@@ -183,6 +188,16 @@ All read the repository; none checks out, fetches or writes refs.
 - `git cat-file --batch` - one process per pass, for signatures and parent commit dates
 - `git for-each-ref` and `git rev-list --tags --not --branches --remotes` - once per scan, for `tag_only_commit`
 - `git diff-tree --stdin --root -p -U0 -M --full-index --no-color --no-ext-diff --no-textconv` piped into `git patch-id --stable` - once per scan with `--all-branches`, over commits that look like copies of one another
+
+### Parsing and Testing Gotchas (2026-12-23)
+
+Lessons of fixed bugs that the code alone does not show.
+
+- Never cut text from a repository at a byte index: a multibyte character across the cut panics and ends the scan
+- `git log --numstat` prints no files for a merge unless `--diff-merges=remerge` is passed. For a merge of three or more parents git prints a notice on stdout in place of the diff, and the parser must not count it as a lost row
+- Sensitive patterns are tried against the whole path and the bare file name only. A pattern with a directory in it needs a `*/` twin and a nested test case
+- A feature that skips scoring for some commits needs a test with a commit forged to qualify. Whoever forges a commit chooses its author, dates, subject, files and line counts
+- A rule that reads the whole history needs a `--since` test, and the test must check the weight, not only that the signal fired
 
 ### Known-Bad Evaluation (added 2026-12-21)
 

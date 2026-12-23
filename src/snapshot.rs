@@ -1,7 +1,7 @@
 use crate::git_log::GitCommit;
 
 /// Lightweight commit representation for buffering during scans.
-/// Designed for single-pass scanning (PERF-001).
+/// Designed for single-pass scanning (issue #10).
 #[allow(dead_code)]
 pub struct CommitSnapshot {
     pub sha: String,
