@@ -159,13 +159,13 @@ fn run_scan(args: ScanArgs) -> anyhow::Result<()> {
         .chain(args.disable_signals.iter())
         .cloned()
         .collect();
-    if !all_names.is_empty() {
-        if let Err(invalid) = registry.validate_names(&all_names) {
-            bail!(
-                "Unknown signal names: {}. Use --list-signals to see available.",
-                invalid.join(", ")
-            );
-        }
+    if !all_names.is_empty()
+        && let Err(invalid) = registry.validate_names(&all_names)
+    {
+        bail!(
+            "Unknown signal names: {}. Use --list-signals to see available.",
+            invalid.join(", ")
+        );
     }
 
     // Check for conflicts (same signal in both enable and disable)

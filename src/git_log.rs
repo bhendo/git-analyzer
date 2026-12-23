@@ -188,9 +188,7 @@ fn parse_commit_record(record: &[u8]) -> Result<GitCommit> {
         .map(|value| value.to_string())
         .collect::<Vec<_>>();
     let message = next_field(&mut fields, "message")?;
-    let message = message
-        .trim_end_matches(|c| c == '\n' || c == '\r')
-        .to_string();
+    let message = message.trim_end_matches(['\n', '\r']).to_string();
 
     let mut files = Vec::new();
     let mut additions = 0u64;

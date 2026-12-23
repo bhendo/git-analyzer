@@ -269,7 +269,7 @@ impl Scanner {
                 }
                 let buffer = first_commit_buffers
                     .entry(actor_key.into_owned())
-                    .or_insert_with(VecDeque::new);
+                    .or_default();
                 buffer.push_back(non_ignored_changes);
                 if buffer.len() > self.first_commit_window {
                     buffer.pop_front();
@@ -665,8 +665,8 @@ where
     let mut child = spawn_git_log(opts)?;
     let stdout = child.stdout.take().context("git log missing stdout")?;
     let mut probe = SignatureProbe::spawn(opts.repo)?;
-    let mut stream = GitLogStream::new(BufReader::new(stdout));
-    while let Some(commit) = stream.next() {
+    let stream = GitLogStream::new(BufReader::new(stdout));
+    for commit in stream {
         let mut commit = commit?;
         commit.signature = probe.lookup(&commit.sha)?;
         if parent_dates {

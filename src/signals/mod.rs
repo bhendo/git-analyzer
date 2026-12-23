@@ -525,8 +525,8 @@ mod tests {
         let result = registry.validate_names(&invalid);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.contains(&"fake_signal".to_string()));
-        assert!(err.contains(&"another_fake".to_string()));
+        assert!(err.iter().any(|i| i == "fake_signal"));
+        assert!(err.iter().any(|i| i == "another_fake"));
 
         // Mixed valid and invalid should report only invalid
         let mixed = vec!["size_outlier".to_string(), "fake_signal".to_string()];
@@ -534,7 +534,7 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert_eq!(err.len(), 1);
-        assert!(err.contains(&"fake_signal".to_string()));
+        assert!(err.iter().any(|i| i == "fake_signal"));
     }
 
     #[test]

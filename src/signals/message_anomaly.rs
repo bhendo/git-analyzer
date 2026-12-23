@@ -105,9 +105,7 @@ impl SignalDetector for MessageAnomalyDetector {
 fn is_generic_message(msg_lower: &str) -> bool {
     // Get first word/token
     let first_word = msg_lower.split_whitespace().next().unwrap_or("");
-    GENERIC_PATTERNS
-        .iter()
-        .any(|pattern| first_word == *pattern)
+    GENERIC_PATTERNS.contains(&first_word)
 }
 
 /// Check if the commit is considered "large" based on size metrics.

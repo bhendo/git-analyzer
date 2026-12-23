@@ -906,7 +906,7 @@ fn a_new_identity_adding_a_workflow_is_reported() {
 
     let kinds = kinds_of(found);
     assert!(
-        kinds.contains(&"target".to_string()) && kinds.contains(&"tenure".to_string()),
+        kinds.iter().any(|i| i == "target") && kinds.iter().any(|i| i == "tenure"),
         "kinds: {kinds:?}"
     );
     assert!(found["score"].as_f64().unwrap() >= 3.0);
